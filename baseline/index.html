@@ -118,7 +118,7 @@ input[type=range]:disabled{opacity:.5;cursor:not-allowed}
   #app.menu-open #menuX{display:block;position:fixed;z-index:12;top:calc(68px + env(safe-area-inset-top));right:10px;width:38px;height:34px;padding:0;font-size:20px;line-height:1}
   #slice{position:fixed;visibility:visible;z-index:15;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(64vw,280px);height:62px;border-radius:31px;font-size:20px;box-shadow:0 6px 22px rgba(0,0,0,.5)}
   #slice{left:calc(12px + env(safe-area-inset-left));right:calc(140px + env(safe-area-inset-right));width:auto;transform:none}
-  #slice:active{transform:scale(.97)}#slice.d3on{opacity:.45}
+  #slice:active{transform:scale(.97)}
   /* a quick Döner 3000 switch beside Slice: a second control for the same state as #d3k */
   #d3kQuickL{display:flex;position:absolute;z-index:15;right:calc(12px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:120px;height:62px;padding:6px 10px;gap:8px;flex-direction:column;align-items:center;justify-content:center;border-radius:16px;background:rgba(36,26,20,.92);font-size:12px;font-weight:650;line-height:1.1}#d3kQuickL>span{font-size:12px}
   #d3strip{display:block;position:absolute;z-index:3;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));text-align:center;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(24,19,16,.86);border:1px solid #6b4024;border-radius:999px;padding:6px 12px;pointer-events:none}
@@ -128,7 +128,7 @@ input[type=range]:disabled{opacity:.5;cursor:not-allowed}
   #hype{top:calc(168px + env(safe-area-inset-top));right:10px;max-width:62%}#hype b{font-size:22px}#hype small{font-size:12px}
   /* one compact card under the top bar, top left, shrink-wrapped to its comment: name and stars on one line */
   #reviews{left:calc(8px + env(safe-area-inset-left));right:auto;top:calc(58px + env(safe-area-inset-top));bottom:auto;width:auto;max-width:70%;align-items:flex-start}
-  .rv{width:fit-content;max-width:100%;padding:5px 9px;font-size:11.5px;display:grid;grid-template-columns:auto auto;justify-content:start;column-gap:7px;align-items:baseline}
+  .rv{width:fit-content;max-width:100%;padding:5px 9px;font-size:11.5px;display:grid;grid-template-columns:max-content 1fr;column-gap:7px;align-items:baseline}
   .rv header{display:contents}.rv .av,.rv header small{display:none}.rv .st{font-size:11px}.rv p{grid-column:1/-1}
   #reviews .rv:not(:last-child){display:none}
   #result{position:absolute;left:0;right:0;width:auto;top:calc(56px + env(safe-area-inset-top));bottom:calc(86px + env(safe-area-inset-bottom));max-height:none;border-radius:16px;padding:14px 16px}#result .rs b{font-size:30px}
@@ -636,8 +636,8 @@ function initMeat(){meatDirty=true;
     }}
   capT.fill(0);capB.fill(0);ridges();vol0=volume();
 }
-function resetAll(){grams=0;SLICES.length=0;Object.assign(HY,{streak:0,best:0,count:0,last:''});HY.list.length=0;lastCut=null;$('hype').innerHTML='';RV.list.length=0;RV.next=4;RV.lastText='';$('reviews').innerHTML='';if(RUN.level>0||D3.on)omega=d3Rpm()*TAU/60;   // a level starts at its speed
-  Object.assign(SC,{pts:0,sum:0,n:0,m:0,band:0,burnt:0,raw:0,el:0,shown:false});RUN.auto=ui.auto&&!D3.on;RUN.d3=D3.on;hideBoard();BOARD.final=false;Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,mt:0,info:'',Pl:null,done:0});LAT.N=0;initMeat();pieces=[];hf.fill(0);started=false;plan=null;lastCrisp=-1;roundLeft=0;finished=false;scrape=0;slice=null;sinceSlice=9;meatLeft=1;avgDone=0;untoast();$('slice').disabled=false;refreshHud(true);}
+function resetAll(){grams=0;SLICES.length=0;autoTemper=1;plan=null;if(!Number.isFinite(heatAct))heatAct=0;if(!Number.isFinite(omega))omega=0;Object.assign(HY,{streak:0,best:0,count:0,last:''});HY.list.length=0;lastCut=null;$('hype').innerHTML='';RV.list.length=0;RV.next=4;RV.lastText='';$('reviews').innerHTML='';if(RUN.level>0||D3.on)omega=d3Rpm()*TAU/60;   // a level starts at its speed
+  Object.assign(SC,{pts:0,sum:0,n:0,m:0,band:0,burnt:0,raw:0,el:0,shown:false});RUN.auto=ui.auto&&!D3.on;RUN.d3=D3.on;hideBoard();BOARD.final=false;Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,mt:0,info:'',Pl:null,done:0});LAT.N=0;initMeat();pieces=[];hf.fill(0);started=false;plan=null;lastCrisp=-1;roundLeft=0;finished=false;scrape=0;slice=null;sinceSlice=9;meatLeft=1;avgDone=0;untoast();$('slice').disabled=D3.on;refreshHud(true);}
 
 /* ---------- slicing ---------- */
 // The blade is a straight edge of finite length and height, drawn down one straight line a slice thickness
@@ -727,6 +727,7 @@ function sector(thk,ct=CUT,r0=rot,T=CRISP){let ok=0,sd=0,n=0;const L=cutLine(thk
   return {frac:ok/(NH-1),done:n?sd/n:0,vol:n};}
 function startSlice(manual){
   if(slice||paused)return;
+  if(manual&&D3.on)return;                       // while Döner 3000 runs the robot owns the knife (the button is disabled too)
   if(finished){if(manual)toast('The spit is empty — reset to load a new one.',true);return;}
   const thk=ui.thk*MM,T=D3.on?D3.T:CRISP,s=sector(thk,CUT,rot,T);
   if(s.frac<(D3.on?.02:.15)){if(manual)toast(ui.rpm>0?'Nothing to carve on this side yet — let it turn.':'This side is bare — start the spit turning.');return;}
@@ -992,9 +993,11 @@ function sim(dt){
   // the level table wins here, whatever the controls say: a level's own spin and heat unless Döner 3000 drives, and
   // no auto-slice where the level forbids it
   const lv=RUN.level>0&&!D3.on;if(lv&&!levelAuto(RUN.level)&&ui.auto){ui.auto=false;$('auto').checked=false;}
-  omega+=(clamp(lv?levelRpm(RUN.level):ui.rpm,0,rpmCap())*TAU/60-omega)*damp(2.2,dt);
+  // nothing non-finite reaches the state: a bad target keeps the last good value
+  if(!Number.isFinite(autoTemper))autoTemper=1;
+  const rpmT=lv?levelRpm(RUN.level):ui.rpm;if(Number.isFinite(rpmT))omega+=(clamp(rpmT,0,rpmCap())*TAU/60-omega)*damp(2.2,dt);
   rot=(rot+omega*dt)%TAU;
-  heatAct+=(clamp(lv&&levelHeat(RUN.level)!==null?levelHeat(RUN.level):ui.heat,0,heatCap())/10*(ui.auto&&!D3.on?autoTemper:1)-heatAct)*damp(1.1,dt);
+  {const hT=clamp(lv&&levelHeat(RUN.level)!==null?levelHeat(RUN.level):ui.heat,0,heatCap())/10*(ui.auto&&!D3.on?autoTemper:1),hN=heatAct+(hT-heatAct)*damp(1.1,dt);if(Number.isFinite(hN))heatAct=hN;}
   // cooking: radiant heat from the burner panel (heatLaw)
   const hp=hPow(heatAct)*.34*KR*dt,ca=Math.cos(rot-HA),sa=Math.sin(rot-HA);
   if(hp>1e-6)for(let j=0;j<=NH;j++){const o=j*NS,hj=hp*EY[j];for(let i=0;i<NS;i++){
@@ -1018,7 +1021,7 @@ function sim(dt){
       // (k <= -ln(1 - gmax/(1.4 - CRISP)) w / 2pi), so a ready face that has to wait W turns gains at most 12 %
       // aim: the surface at which a slab this thick scores best (its volumetric mean 97 % up to 6 mm)
       CRISP=crispFor(thk);
-      if(ui.heat>0){const kf=kOf(ui.heat/10);const H=ui.heat/10;autoTemper=clamp(hInv(-Math.log(1-gmax/(1.4-CRISP))*w/TAU/kf*hPow(H))/H,.05,1);}
+      if(ui.heat>0){const kf=kOf(ui.heat/10);const H=ui.heat/10;const g=Math.min(.95,gmax/Math.max(1e-3,1.4-CRISP)),at=hInv(-Math.log(1-g)*w/TAU/kf*hPow(H))/H;autoTemper=Number.isFinite(at)?clamp(at,.05,1):1;}   // (a thick slab aims high: the gain cap stays below 1)
       else autoTemper=1;
       // at each pass, face m is cut if the cut would read within half its round's spread of CRISP:
       // d + g W/2 >= CRISP, g = (1.4 - d)(1 - e^(-k 2pi/w)) its gain over the next turn. Faces the busy knife misses
@@ -1438,10 +1441,10 @@ $('level').addEventListener('change',e=>{const was=RUN.level;RUN.level=+e.target
   const lh=levelHeat(RUN.level);if(lh!==null){if(levelHeat(was)===null)RUN.heat0=ui.heat;}else if(levelHeat(was)!==null)ctl.heat(RUN.heat0??7);
   if(ui.rpm>rpmCap())setSpin(rpmCap());if(ui.heat>heatCap())setHeat(heatCap());if(was>10&&RUN.level<=10){hot('rpm','hRpm','over',false);hot('heat','hHeat','hot',false);}
   lockSpin();resetAll();});
-$('auto').addEventListener('change',e=>{if(D3.on||!levelAuto(RUN.level)){e.target.checked=ui.auto;return;}ui.auto=e.target.checked;started=false;});
+$('auto').addEventListener('change',e=>{if(D3.on||!levelAuto(RUN.level)){e.target.checked=ui.auto;return;}ui.auto=e.target.checked;started=false;autoTemper=1;if(!Number.isFinite(heatAct))heatAct=0;plan=null;});
 // the phone's quick switch drives the same control (one state: #d3k), and mirrors it back
 $('d3kQuick').addEventListener('change',e=>{const d=$('d3k');if(d.disabled){e.target.checked=d.checked;return;}d.checked=e.target.checked;d.dispatchEvent(new Event('change'));});
-function syncQuick(){const q=$('d3kQuick'),d=$('d3k');q.checked=d.checked;q.disabled=d.disabled;q.setAttribute('aria-pressed',String(d.checked));$('slice').classList.toggle('d3on',D3.on);}
+function syncQuick(){const q=$('d3kQuick'),d=$('d3k');q.checked=d.checked;q.disabled=d.disabled;q.setAttribute('aria-pressed',String(d.checked));$('slice').disabled=D3.on||finished;}
 $('d3k').addEventListener('change',e=>{D3.on=e.target.checked;Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,mt:0,info:'',Pl:null,done:0});LAT.N=0;
   for(const id of ['heat','thk','auto'])$(id).disabled=D3.on;lockSpin();syncQuick();$('d3strip').hidden=!D3.on;$('d3strip').textContent=D3.on?D3.info||'Döner 3000':'';
   // switched off mid-run: hand over to plain auto-slice, which holds the heat where it cannot burn
