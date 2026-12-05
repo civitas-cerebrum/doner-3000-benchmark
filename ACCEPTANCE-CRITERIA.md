@@ -24,7 +24,7 @@ Doneness is shown as a percentage: 0% raw, 95–99% perfectly crispy, above 110%
 |---|---|---|
 | 9 | Realistic stacked-meat texture. | Judged |
 | 10 | The meat goes from raw to browned, and the side facing the burner browns first. | Measured |
-| 11 | Searing speed depends on each surface point's distance from the burner: closer cooks faster. Height adds only a subtle bonus, so a part carved clearly narrower than the rest cooks slower than it. | Measured |
+| 11 | Searing speed depends on each surface point's distance from the burner: closer cooks faster. Height adds only a subtle bonus of about 10%, so a part carved clearly narrower than the rest cooks slower than it. | Measured |
 | 12 | Meat exposed by a cut is rawer, and rawer the deeper the cut. | Measured |
 | 13 | The cone shrinks as it is carved; the bottom wearing away first is accepted. | Judged |
 | 14 | Shavings fall and pile up in the pan. | Judged |
@@ -66,7 +66,7 @@ Doneness is shown as a percentage: 0% raw, 95–99% perfectly crispy, above 110%
 | 26 | It carves at the selected level's speed, and at 10 RPM in free play. | Measured |
 | 27 | At least 70% of slices read 95–99% on the last-slice readout, and none reads below 90% or above 105%, at every level. | Measured |
 | 28 | It runs unattended until the spit is empty, with no stall. Between rounds the knife may idle while the faces roast, up to 25 s (up to 55 s at 3 RPM). | Measured |
-| 29 | It shuts down cleanly when done. | Measured |
+| 29 | It shuts down cleanly when done. An empty spit switches heat and spin off and parks the knife in every mode. | Measured |
 | 30 | Switching it off mid-run stops all automatic carving: the stroke in progress finishes, the knife parks, and control returns to manual with auto-slice off. | Measured |
 | 31 | Its status line does not jump around. | Judged |
 | 54 | Cut depth may differ between top and bottom of a stroke to even out the cooking along the cone. | Measured |
@@ -111,6 +111,24 @@ Doneness is shown as a percentage: 0% raw, 95–99% perfectly crispy, above 110%
 | 67 | Customer review cards drop in during play; one to five stars and the comment follow how the slice was cooked; no real review-site branding. | Measured |
 | 69 | In Insane, a player's cut scoring 90–100 triggers a loud reaction such as "THE CHEF'S CRAZY!!", with streaks. | Measured |
 | 70 | A button shows or hides the leaderboard at any time. | Measured |
+
+## Craft
+
+These weigh the things that separate a working page from a finished one. Each is judged against the baseline in the same view, or measured through a whole run.
+
+| # | Criterion | Type |
+|---|---|---|
+| 75 | Raw meat reads as raw stacked meat: pink, layered, moist, not like sausage or a flat tint. | Judged |
+| 76 | Crispy meat reads as a browned, glistening crust with visible layers; charred meat reads as evenly darkened crust, not blotches. | Judged |
+| 77 | Fresh cut faces read as meat: the cut surface shows the stack's layers and its rawer colour, with a clean edge to the browned crust. | Judged |
+| 78 | The knife reads as a real carving blade: long, pointed, polished, with a visible edge, and it meets the meat where the cut happens. | Judged |
+| 79 | The cone is the star of the scene: large in the frame and in proportion to the burner and the machine. | Judged |
+| 80 | The pile of shavings looks like sliced meat: thin curled pieces that settle into a heap, not confetti or cubes. | Judged |
+| 81 | Lighting holds the scene together: the burner's glow falls on the meat and the machine, with soft shadows and no flat or washed-out areas. | Judged |
+| 82 | The page's interface is finished: consistent type, spacing and colour, clear states for locked and active controls, nothing misaligned. | Judged |
+| 83 | Frame rate holds from the first slice to the empty spit: at least 60 frames per second on average over a full Döner 3000 run, with 95% of frames under 20 ms. | Measured |
+| 84 | No stalls: no frame longer than 100 ms during a full run, including late in the run when the pile and the cut surface are large. | Measured |
+| 85 | The motion is smooth to watch: the knife's stroke, the shavings' fall and the spit's turn have no visible stutter or popping. | Judged |
 
 ## Process
 

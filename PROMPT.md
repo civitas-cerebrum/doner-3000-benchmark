@@ -40,12 +40,22 @@ A commercial döner robot standing on a floor in front of a solid dark backgroun
 
 **Camera.** Drag to orbit, scroll or pinch to zoom, within sensible limits.
 
+## Craft
+
+A working page is not enough; it is graded on finish as well, against a hand-polished build.
+
+- The meat must read as meat at every stage: raw (pink, layered, moist), golden, crispy (a browned, glistening crust with visible layers) and charred (evenly darkened, not blotchy). A fresh cut face shows the stack's layers in its rawer colour.
+- The knife is a real carving blade: long, pointed, polished, with a visible edge, and it meets the meat where the cut happens.
+- Shavings look like thin curled slices settling into a heap, not confetti or cubes.
+- The interface is finished: consistent type, spacing and colour, and clear states for locked and active controls.
+- Performance is measured over a whole Döner 3000 run: at least 60 frames per second on average, 95% of frames under 20 ms, and no frame longer than 100 ms, including late in the run.
+
 ## The simulation
 
 **Cooking.**
 - Doneness is a number per point of the meat surface: 0% raw, 95–99% perfectly crispy, above 110% charred. Colour runs from raw pink through golden and crispy brown to charred.
 - Only the side facing the burner cooks, so the meat browns as it turns.
-- Searing speed depends on each surface point's distance from the burner: closer cooks faster. On a fresh cone the wider end therefore gets visibly ahead of the narrower end (about one doneness word ahead after 20 seconds at heat 7). Height adds only a subtle bonus of about 20%, so a part that has been carved clearly narrower than the rest cooks slower than it.
+- Searing speed depends on each surface point's distance from the burner: closer cooks faster. On a fresh cone the wider end therefore gets visibly ahead of the narrower end (about one doneness word ahead after 20 seconds at heat 7). Height adds only a subtle bonus of about 10%, so a part that has been carved clearly narrower than the rest cooks slower than it.
 - Relief matters. Cut edges and ridges that stick out brown faster than flat faces. A cut that goes more than a few millimetres deeper than the meat around it is shadowed by its own rim and browns slower: a 10 mm recess at about two thirds of the pace of its neighbours. A smooth cone is unaffected.
 - Doneness falls off with depth below the surface. Meat exposed by a cut is rawer, and rawer the deeper the cut. A slice's doneness is the average through its thickness, so a slice that is too thick is only partly cooked.
 - The top face of the cone cooks slowly by its own rule and looks like a calm cross-section of the stack with a golden rim: no speckle, no mosaic, no seam. Cutting the side must not repaint it.
@@ -53,7 +63,7 @@ A commercial döner robot standing on a floor in front of a solid dark backgroun
 **Cutting.**
 - The blade is a straight edge. A stroke travels down the cone while the spit turns, and the shape left behind follows from the spin speed, the slice thickness and the straight blade. Every stroke leaves a clean cut face with no missed strips.
 - At high spin and heat with automatic slicing, the cone becomes a regular twisted prism.
-- The cone shrinks in radius as it is carved, until the spit is empty. It keeps its height.
+- The cone shrinks in radius as it is carved, until the spit is empty. It keeps its height. An empty spit switches the heat and the spin off and parks the knife, in every mode.
 - Shavings peel off at the blade and fall straight down from it into a pile on the grate. Each shaving's colour matches the doneness of the meat it was cut from, using the same colour scale as the meat, and stays that colour in the pile.
 
 **Sound.** An optional sizzle, synthesised in code, louder with more heat. Off by default.
