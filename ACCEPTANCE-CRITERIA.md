@@ -35,7 +35,7 @@ Doneness is shown as a percentage: 0% raw, 95–99% perfectly crispy, above 110%
 | 53 | On a fresh cone and in auto-slice, the wider end nearer the burner is visibly ahead of the narrower end. Döner 3000 evens this out on purpose. | Measured |
 | 61 | Doneness falls with depth below the surface, so a slice that is too thick reads and scores as only partly cooked. | Measured |
 | 68 | Cooked meat glistens with grease: warm, grainy highlights on faces turned to the burner, matte in shadow; the highlight follows the rotation and the heat. | Judged |
-| 89 | Meat charred past 120% smokes. The smoke rises only from the charred spots (with the spit stopped, from the burnt side alone), turns with the spit, gets darker the more burnt the meat is, and clears within a few seconds once the char is cut off. Nothing below 120% smokes. | Measured |
+| 89 | Burnt meat smokes: smoke rises from patches charred black (past about 130%), only from those patches (with the spit stopped, from the burnt side alone), darker the more burnt, and clears within a few seconds once the char is cut off. Meat that does not look charred never smokes; a normal Döner 3000 run at any level produces none. Released smoke rises and drifts in the room and does not turn with the spit. | Measured |
 | 72 | A cut that goes deeper than the meat around it browns slower than the faces that stick out, also in narrow grooves: a valley 5 mm deep browns at about three quarters of the pace of the ridges beside it, one 10 mm deep at about half. A smooth cone is unaffected. | Measured |
 
 ## Cutting

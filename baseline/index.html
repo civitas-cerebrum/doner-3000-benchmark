@@ -417,7 +417,7 @@ const DFS0=EXT+PREC+`uniform vec3 uCam;uniform float uMat;uniform vec2 uPar;vary
 void main(){if(uMat>8.5&&uMat<9.5&&abs(vNo.y)>.9&&openHole(holeR(vObj.xz*uPar,uPar)))discard;`+DEPTH+`}`;
 // volumetric pass: march each view ray through the air up to the scene depth, accumulating burner light
 // scattered by a thin haze and by the steam rising off the meat, and darkened by the smoke rising from charred meat
-// (uSmk: the smoke's density and darkness per height band and side of the meat, see smokeMap). The meat shadows the burner.
+// (uSmk: the smoke's density and darkness in the room, by world angle and height, see smokeW). The meat shadows the burner.
 const VVS=`attribute vec3 aPos;void main(){gl_Position=vec4(aPos.xy,0.,1.);}`;
 const VFS=PREC+`uniform sampler2D uDepth;uniform vec2 uRes,uTan;uniform vec3 uCam,uR,uU,uF,uHeatCol;uniform float uT,uSteam,uSmoke,uRot;uniform vec4 uBurn,uMeat;uniform sampler2D uSmk;`+NOISE+`
 float meatR(float y){float k=(y-uMeat.z)/(uMeat.w-uMeat.z);return (k<0.||k>1.)?0.:mix(uMeat.x,uMeat.y,k);}
@@ -438,12 +438,10 @@ void main(){
     vec3 q=p;q.xz+=.07*vec2(sin(p.y*3.1+uT*.7),cos(p.y*2.7-uT*.6));
     float n=noise(vec3(q.x*3.2,q.y*2.3-uT*.95,q.z*3.2))*.65+noise(q*7.5-vec3(0.,uT*1.7,0.))*.35;
     float steam=env*smoothstep(.38,.8,n)*uSteam*1.6,smk=0.,dk=0.;
-    if(uSmoke>.002&&p.y>uMeat.z){   // smoke at a point rose from the charred cells below it on its side of the spit
-      // (only those: a stopped spit charred on the burner side smokes from that side), thinning as it rises; above
-      // the meat it keeps rising from the side it came up
-      float u=(atan(p.z,p.x)-uRot)/6.2831853,H=uMeat.w-uMeat.z,yb=min((p.y-uMeat.z)/H,1.);
-      vec4 s0=texture2D(uSmk,vec2(u,clamp(yb-.04,0.,1.))),s1=texture2D(uSmk,vec2(u,clamp(yb-.18,0.,1.))),s2=texture2D(uSmk,vec2(u,clamp(yb-.38,0.,1.)));
-      float c=max(s0.r,max(.75*s1.r,.5*s2.r));dk=clamp((s0.a+.75*s1.a+.5*s2.a)/max(s0.r+.75*s1.r+.5*s2.r,1e-3),0.,1.);   // its source's darkness
+    if(uSmoke>.002&&p.y>uMeat.z){   // the smoke in the room at this point's world angle and height (see smokeW): it rose
+      // from charred meat below, at the angle the meat faced when it left it, and does not turn with the spit
+      vec4 s0=texture2D(uSmk,vec2(atan(p.z,p.x)/6.2831853,(p.y-uMeat.z)/(uMeat.w-uMeat.z+.8)));   // .8 = SMX
+      float c=s0.r;dk=clamp(s0.a/max(s0.r,1e-3),0.,1.);   // its source's darkness
       float envS=top>0.?exp(-max(rr-uMeat.y,0.)*3.)*exp(-top*.8):exp(-max(rr-R,0.)*4.5);
       smk=envS*c*smoothstep(.25,.7,noise(vec3(q.x*2.1,q.y*1.5-uT*.55,q.z*2.1)))*2.;}
     float d=dot(p.xz,hd);
@@ -1273,28 +1271,51 @@ const hc=(p,y,a,r,len,m=BK)=>add(M.cyl,xf(p[0],y,p[1],0,a,-HP,r,len,r),...m);   
 }
 
 let simT=0,steamLvl=0,carY=Y1+.08;
-// Smoke: meat whose surface doneness is past 120 % smokes. smokeMap holds, per height band (row) and side of the meat
-// (column, in the meat's own frame; the shader turns it with the spit), two values: the smoke density, the patch's
-// charred share with each charred cell counted more the further past 120 % it is (x = (d - 120 %) / 17 %, up to 1 near
-// the 140 % that meat tends to and never passes: weight 0.35 + 0.65 x), and the smoke's darkness, the mean x of its
-// charred cells (light grey just past 120 %, near black at 137 % and over), stored as density x darkness. Both ease to
-// their source with a 0.5 s time constant, so smoke clears a couple of seconds after the char is carved off.
-// window.__smoke: the whole surface's density, x4 (a quarter of it fully charred is full smoke), 0..1;
-// window.__smokeDark: the smoke's mean darkness, 0..1.
-const SMB=16,smokeF=new Float32Array(SMB*SMB),smokeD=new Float32Array(SMB*SMB),smokeMap=new Uint8Array(SMB*SMB*2),smokeTex=gl.createTexture();let smokeLvl=0,smokeT=0;
-gl.bindTexture(gl.TEXTURE_2D,smokeTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE_ALPHA,SMB,SMB,0,gl.LUMINANCE_ALPHA,gl.UNSIGNED_BYTE,smokeMap);
+// Smoke: charred meat smokes. A surface cell is charred past SMK_D = 130 %, where its colour (ramp) is all but black
+// (a Döner 3000 run keeps the top's surface under 134 %, at most 16 % of any patch past 130 %); a patch of the meat (one of SMB x SMB: height band
+// and side, in the meat's own frame) smokes only if at least SMK_A of its area is charred, so stray cells make none.
+// The patch's source: its charred share, each charred cell counted more the further past SMK_D it is (x up to 1 near
+// the 140 % that meat tends to and never passes: weight 0.35 + 0.65 x), and its darkness, the mean x of those cells.
+// Once off the meat the smoke is in the room: smokeW is a field in the WORLD frame (SMA angles around the spit axis x
+// SMR height rows, from the foot of the meat to SMX above its top). Every 0.1 s each patch emits into the field at the
+// angles it swept through in that step (the spit turns under the smoke), and the field rises (SMV per s), spreads a
+// little sideways and fades (time constant SMT): a turning spit with one charred patch leaves a spiral column, a
+// stopped one a straight plume. The shader reads the field at a point's world angle and height (no spit rotation).
+// window.__smoke: the whole surface's source density, x4 (a quarter of it fully charred is full smoke), eased 0.5 s, 0..1;
+// window.__smokeDark: the source's mean darkness, 0..1.
+const SMK_D=1.3,SMK_A=.25,SMB=16,SMA=32,SMR=24,SMX=.8,SMV=.3,SMT=2.5,SMP=(Y1-Y0+SMX)/SMR;
+const smokeW=new Float32Array(SMA*SMR),smokeWD=new Float32Array(SMA*SMR),smokeMap=new Uint8Array(SMA*SMR*2),smokeTex=gl.createTexture();
+let smokeLvl=0,smokeVis=0,smokeT=0,smokeRot=null;
+gl.bindTexture(gl.TEXTURE_2D,smokeTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE_ALPHA,SMA,SMR,0,gl.LUMINANCE_ALPHA,gl.UNSIGNED_BYTE,smokeMap);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-function smokeStep(dt){const sc=new Float32Array(SMB*SMB),sx=new Float32Array(SMB*SMB),sn=new Float32Array(SMB*SMB),sw=new Float32Array(SMB*SMB);let S=0,W=0;
+function smokeStep(dt){const sc=new Float32Array(SMB*SMB),sx=new Float32Array(SMB*SMB),sn=new Float32Array(SMB*SMB),sw=new Float32Array(SMB*SMB);let S=0,W=0,X=0;
   for(let j=1;j<NH;j++){const b=Math.min(SMB-1,((j-1)*SMB/(NH-1))|0)*SMB;
     for(let i=0;i<NS;i++){const k=j*NS+i,r=rad[k];if(r<=RMIN+.004)continue;const q=b+((i*SMB/NS)|0);sw[q]+=r;W+=r;
-      if(don[k]>1.2){const x=Math.min(1,(don[k]-1.2)/.17),c=r*(.35+.65*x);sc[q]+=c;sx[q]+=r*x;sn[q]+=r;S+=c;}}}
-  const a=damp(2,dt);let ch=false,F=0,FD=0;
-  for(let q=0;q<SMB*SMB;q++){const f=sw[q]?sc[q]/sw[q]:0;smokeF[q]+=(f-smokeF[q])*a;smokeD[q]+=(f*(sn[q]?sx[q]/sn[q]:0)-smokeD[q])*a;F+=smokeF[q];FD+=smokeD[q];
-    const v=Math.round(255*Math.min(1,smokeF[q]*1.5)),d=Math.round(255*Math.min(1,smokeD[q]*1.5));
+      if(don[k]>SMK_D){const x=Math.min(1,(don[k]-SMK_D)/(1.37-SMK_D)),c=r*(.35+.65*x);sc[q]+=c;sx[q]+=r*x;sn[q]+=r;}}}
+  for(let q=0;q<SMB*SMB;q++)if(sn[q]<SMK_A*sw[q])sc[q]=sx[q]=sn[q]=0;else{S+=sc[q];X+=sx[q];}   // the area floor
+  const a=damp(2,dt);smokeLvl+=(Math.min(1,(W?S/W:0)*4)-smokeLvl)*a;if(smokeLvl<1e-3&&!S)smokeLvl=0;
+  window.__smoke=smokeLvl;window.__smokeDark=S?Math.min(1,X/S):0;
+  // the field: rise (semi-Lagrangian, linear), spread sideways, fade
+  const up=SMV*dt/SMP,f=Math.exp(-dt/SMT),w2=Math.min(.25,.6*dt),nW=new Float32Array(SMA*SMR),nD=new Float32Array(SMA*SMR);
+  for(let y=0;y<SMR;y++){const sy=y-up,y0=Math.floor(sy),t=sy-y0;
+    for(let x=0;x<SMA;x++){let v=0,d=0;
+      for(const [yy,wy] of [[y0,1-t],[y0+1,t]]){if(yy<0||yy>=SMR)continue;const o=yy*SMA;
+        const c=o+x,l=o+(x+SMA-1)%SMA,rr=o+(x+1)%SMA;v+=wy*((1-2*w2)*smokeW[c]+w2*(smokeW[l]+smokeW[rr]));d+=wy*((1-2*w2)*smokeWD[c]+w2*(smokeWD[l]+smokeWD[rr]));}
+      nW[y*SMA+x]=v*f;nD[y*SMA+x]=d*f;}}
+  smokeW.set(nW);smokeWD.set(nD);
+  // emit: each world angle takes the source of the patch that faced it, over the angles the spit swept this step
+  if(S){const r0=smokeRot===null?rot:smokeRot,sweep=rot-r0,n=Math.min(SMA,1+Math.ceil(Math.abs(sweep)/TAU*SMA)),e=dt*(SMV/SMP+1/SMT)/n;
+    for(let m=0;m<n;m++){const rr=r0+sweep*(m+.5)/n;
+      for(let x=0;x<SMA;x++){const am=((((x+.5)/SMA*TAU-rr)/TAU)%1+1)%1,ib=Math.min(SMB-1,(am*SMB)|0);
+        for(let b=0;b<SMB;b++){const q=b*SMB+ib;if(!sc[q])continue;const fq=sc[q]/sw[q],y=Math.min(SMR-1,(b*(Y1-Y0)/SMB/SMP)|0),o=y*SMA+x;
+          smokeW[o]+=fq*e;smokeWD[o]+=fq*Math.min(1,sx[q]/sn[q])*e;}}}}
+  smokeRot=rot;
+  let ch=false,mx=0;for(let q=0;q<SMA*SMR;q++){if(smokeW[q]<1e-4)smokeW[q]=smokeWD[q]=0;mx=Math.max(mx,smokeW[q]);
+    const v=Math.round(255*Math.min(1,smokeW[q]*1.5)),d=Math.round(255*Math.min(1,smokeWD[q]*1.5));
     if(v!==smokeMap[2*q]||d!==smokeMap[2*q+1]){smokeMap[2*q]=v;smokeMap[2*q+1]=d;ch=true;}}
-  smokeLvl+=(Math.min(1,(W?S/W:0)*4)-smokeLvl)*a;if(smokeLvl<1e-3&&!S)smokeLvl=0;window.__smoke=smokeLvl;window.__smokeDark=F>1e-4?FD/F:0;
-  if(ch){gl.bindTexture(gl.TEXTURE_2D,smokeTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE_ALPHA,SMB,SMB,0,gl.LUMINANCE_ALPHA,gl.UNSIGNED_BYTE,smokeMap);}}
+  smokeVis=mx;
+  if(ch){gl.bindTexture(gl.TEXTURE_2D,smokeTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE_ALPHA,SMA,SMR,0,gl.LUMINANCE_ALPHA,gl.UNSIGNED_BYTE,smokeMap);}}
 window.__smoke=0;window.__smokeDark=0;
 
 /* ---------- drawing ---------- */
@@ -1413,7 +1434,7 @@ function render(){if(!FREE.h)freeBand();
   gl.uniform2f(P4.u.uRes,vw,vh);gl.uniform2f(P4.u.uTan,th*asp,th);gl.uniform3fv(P4.u.uCam,eye);
   gl.uniform3f(P4.u.uR,V[0],V[4],V[8]);gl.uniform3f(P4.u.uU,V[1],V[5],V[9]);gl.uniform3f(P4.u.uF,-V[2],-V[6],-V[10]);
   gl.uniform3fv(P4.u.uHeatCol,hcol);gl.uniform1f(P4.u.uT,simT);gl.uniform1f(P4.u.uSteam,steamLvl);
-  gl.uniform1f(P4.u.uSmoke,smokeLvl);gl.uniform1f(P4.u.uRot,rot);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,smokeTex);gl.uniform1i(P4.u.uSmk,1);gl.activeTexture(gl.TEXTURE0);
+  gl.uniform1f(P4.u.uSmoke,smokeVis);gl.uniform1f(P4.u.uRot,rot);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,smokeTex);gl.uniform1i(P4.u.uSmk,1);gl.activeTexture(gl.TEXTURE0);
   gl.uniform4f(P4.u.uBurn,HD[0],HD[1],BURN_D-.04,.33);gl.uniform4f(P4.u.uMeat,rB/NS,rT/NS,Y0,Y1);
   gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
