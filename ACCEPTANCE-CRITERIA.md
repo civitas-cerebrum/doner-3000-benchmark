@@ -35,7 +35,8 @@ Doneness is shown as a percentage: 0% raw, 95–99% perfectly crispy, above 110%
 | 53 | On a fresh cone and in auto-slice, the wider end nearer the burner is visibly ahead of the narrower end. Döner 3000 evens this out on purpose. | Measured |
 | 61 | Doneness falls with depth below the surface, so a slice that is too thick reads and scores as only partly cooked. | Measured |
 | 68 | Cooked meat glistens with grease: warm, grainy highlights on faces turned to the burner, matte in shadow; the highlight follows the rotation and the heat. | Judged |
-| 72 | A cut that goes deeper than the meat around it browns slower than the faces that stick out, visibly so from about 10 mm. A smooth cone is unaffected. | Measured |
+| 89 | Meat charred past 120% smokes. The smoke rises only from the charred spots (with the spit stopped, from the burnt side alone), turns with the spit, gets darker the more burnt the meat is, and clears within a few seconds once the char is cut off. Nothing below 120% smokes. | Measured |
+| 72 | A cut that goes deeper than the meat around it browns slower than the faces that stick out, also in narrow grooves: a valley 5 mm deep browns at about three quarters of the pace of the ridges beside it, one 10 mm deep at about half. A smooth cone is unaffected. | Measured |
 
 ## Cutting
 
@@ -46,6 +47,7 @@ Doneness is shown as a percentage: 0% raw, 95–99% perfectly crispy, above 110%
 | 18 | At maximum spin and heat with auto-slice, the cone becomes a regular twisted prism. | Judged |
 | 19 | The slicing animation never jumps. | Measured |
 | 57 | Slices fall from the blade down, never in from the side. | Measured |
+| 88 | The blade is rigid and physical: a stroke removes all the meat beyond its straight edge across the blade's width, so bulges and ridges in its path come off with the slice. No meat is left standing past the blade, and the thickness readout matches the depth actually cut. | Measured |
 | 71 | A slice's colour always matches its doneness, as it falls and in the pile, using the same colour scale as the meat. | Measured |
 
 ## Auto-slice
@@ -64,15 +66,16 @@ Doneness is shown as a percentage: 0% raw, 95–99% perfectly crispy, above 110%
 |---|---|---|
 | 25 | One toggle automates spin, heat, thickness and timing; the sliders follow and lock. | Measured |
 | 26 | It carves at the selected level's speed, and at 10 RPM in free play. | Measured |
-| 27 | At least 70% of slices read 95–99% on the last-slice readout, and none reads below 90% or above 105%, at every level. | Measured |
-| 28 | It runs unattended until the spit is empty, with no stall. Between rounds the knife may idle while the faces roast, up to 25 s (up to 55 s at 3 RPM). | Measured |
+| 27 | At least 90% of slices read 95–99% on the last-slice readout, and none reads below 90% or above 105%, at every level. | Measured |
+| 28 | It runs unattended until the spit is empty, with no stall. Between rounds the knife may idle while the faces roast, up to 30 s (up to 60 s at 3 RPM). | Measured |
 | 29 | It shuts down cleanly when done. An empty spit switches heat and spin off and parks the knife in every mode. | Measured |
 | 30 | Switching it off mid-run stops all automatic carving: the stroke in progress finishes, the knife parks, and control returns to manual with auto-slice off. | Measured |
 | 31 | Its status line does not jump around. | Judged |
 | 54 | Cut depth may differ between top and bottom of a stroke to even out the cooking along the cone. | Measured |
 | 55 | The thickness readout shows that variation and matches the cut. | Measured |
 | 56 | Döner 3000 runs full-height strokes, each counting as one slice. A manual or automatic stroke that covers only part of the cone's height counts as that fraction of a slice. | Measured |
-| 58 | After the first two shaping rounds, slices are thin (3–5.5 mm), differ by about 2 mm between top and bottom, each cut face is straight, and the cone outline stays smooth: never torn, never inverted (the top is never narrower than the bottom). | Measured |
+| 58 | After the first two shaping rounds, slices are thin (at most 5.5 mm), differ by about 2 mm between top and bottom, each cut face is straight, and the cone outline stays smooth: never torn, never inverted (the top is never narrower than the bottom). | Measured |
+| 90 | Döner 3000 serves no scraps: no slice under 5 g; a cut that small is left for a later round, and the last remnants come off as one slice. | Measured |
 | 73 | While Döner 3000 runs, the Slice button and the Space key are disabled; they work again the moment it is switched off or finishes. | Measured |
 | 74 | Switched on over an uneven cone, Döner 3000 cuts the protruding meat first and levels the surface within a few rounds. | Measured |
 

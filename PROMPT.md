@@ -60,12 +60,13 @@ A working page is not enough; it is graded on finish as well, against a hand-pol
 - Doneness is a number per point of the meat surface: 0% raw, 95–99% perfectly crispy, above 110% charred. Colour runs from raw pink through golden and crispy brown to charred.
 - Only the side facing the burner cooks, so the meat browns as it turns.
 - Searing speed depends on each surface point's distance from the burner: closer cooks faster. On a fresh cone the wider end therefore gets visibly ahead of the narrower end (about one doneness word ahead after 20 seconds at heat 7). Height adds only a subtle bonus of about 10%, so a part that has been carved clearly narrower than the rest cooks slower than it.
-- Relief matters. Cut edges and ridges that stick out brown faster than flat faces. A cut that goes more than a few millimetres deeper than the meat around it is shadowed by its own rim and browns slower: a 10 mm recess at about two thirds of the pace of its neighbours. A smooth cone is unaffected.
+- Relief matters. Cut edges and ridges that stick out brown faster than flat faces. A cut that goes more than a few millimetres deeper than the meat around it is shadowed by its own rim and browns slower: a valley 5 mm deep at about three quarters of the pace of the ridges beside it, one 10 mm deep at about half.
+- Meat charred past 120% smokes. The smoke rises only from the charred spots, so with the spit stopped it comes from the burnt side alone; it turns with the spit, gets darker the more burnt the meat is, and clears within a few seconds once the char is cut off. Expose its strength and darkness as `window.__smoke` and `window.__smokeDark` (each 0 to 1). A smooth cone is unaffected.
 - Doneness falls off with depth below the surface. Meat exposed by a cut is rawer, and rawer the deeper the cut. A slice's doneness is the average through its thickness, so a slice that is too thick is only partly cooked.
 - The top face of the cone cooks slowly by its own rule and looks like a calm cross-section of the stack with a golden rim: no speckle, no mosaic, no seam. Cutting the side must not repaint it.
 
 **Cutting.**
-- The blade is a straight edge. A stroke travels down the cone while the spit turns, and the shape left behind follows from the spin speed, the slice thickness and the straight blade. Every stroke leaves a clean cut face with no missed strips.
+- The blade is a rigid, physical straight edge: a stroke removes all the meat beyond the blade across its whole width, so a bulge or ridge in its path comes off with the slice, and the blade never passes through meat. A stroke travels down the cone while the spit turns, and the shape left behind follows from the spin speed, the slice thickness and the straight blade. Every stroke leaves a clean cut face with no missed strips.
 - At high spin and heat with automatic slicing, the cone becomes a regular twisted prism.
 - The cone shrinks in radius as it is carved, until the spit is empty. It keeps its height. An empty spit switches the heat and the spin off and parks the knife, in every mode.
 - Shavings peel off at the blade and fall straight down from it into a pile on the grate. Each shaving's colour matches the doneness of the meat it was cut from, using the same colour scale as the meat, and stays that colour in the pile.
@@ -116,11 +117,11 @@ Auto-slice times the strokes itself so that every slice comes off crispy, cuttin
 
 One toggle hands the whole machine to the robot. It sets spin, heat, slice thickness and timing itself; the sliders follow what it does and are locked while it runs.
 
-- The goal is perfection: every slice 95–99% done on the last-slice readout. At least 70% of slices must read 95–99%, and none below 90% or above 105%, at every level.
+- The goal is perfection: every slice 95–99% done on the last-slice readout. At least 90% of slices must read 95–99%, and none below 90% or above 105%, at every level.
 - It carves at the selected level's spin speed, and at 10 RPM in free play.
-- Slices are thin, 3–5.5 mm. Because the cone cooks unevenly along its height, the cut depth may differ between the top and the bottom of a stroke by up to 2 mm, and the thickness readout shows that ("5.0 → 3.0 mm"). Each cut face stays straight along the height, and the cone's outline stays smooth, never torn or stepped, and never inverted: the top is never narrower than the bottom. Every stroke is full height and counts as one slice.
+- Slices are thin, at most 5.5 mm, and never scraps: no slice under 5 g is served; a cut that small is left for a later round. Because the cone cooks unevenly along its height, the cut depth may differ between the top and the bottom of a stroke by up to 2 mm, and the thickness readout shows that ("5.0 → 3.0 mm"). Each cut face stays straight along the height, and the cone's outline stays smooth, never torn or stepped, and never inverted: the top is never narrower than the bottom. Every stroke is full height and counts as one slice.
 - Switched on over a cone that is already uneven, it cuts the protruding meat first and levels the surface within a few rounds.
-- It runs unattended until the spit is empty, without stalling. Between rounds the knife may idle while the faces roast, for at most 25 seconds (55 seconds at 3 RPM). Then it shuts down cleanly (heat off, spin stopped, knife parked) and says so.
+- It runs unattended until the spit is empty, without stalling. Between rounds the knife may idle while the faces roast, for at most 30 seconds (60 seconds at 3 RPM). Then it shuts down cleanly (heat off, spin stopped, knife parked) and says so.
 - While it runs, the robot owns the knife: the Slice button and the Space key are disabled.
 - Switching it off mid-run stops all automatic carving: the stroke in progress finishes, the knife parks, auto-slice stays off, the sliders and Slice unlock, and the heat returns to the level's value (in free play, to where the slider was before).
 - Its status line says what it is doing and stays calm: it changes about once a second at most.

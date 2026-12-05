@@ -11,7 +11,7 @@ You must be a fresh session. You did not build the candidate, did not review it 
 - `evidence.md`: the side-by-side evidence pack from `compare.mjs` (baseline and candidate harness numbers and screenshot pairs, per criterion, plus the Run section).
 - Both harness output folders (`evidence.json` and `shots/`), for anything the pack truncates.
 - Both pages: the baseline `index.html` and the candidate's `index.html`. You may open them in a browser to look, but numbers come from the harness.
-- `ACCEPTANCE-CRITERIA.md` (85 criteria) and `PROMPT.md` (what the candidate was asked for).
+- `ACCEPTANCE-CRITERIA.md` (90 criteria) and `PROMPT.md` (what the candidate was asked for).
 - `run-metrics.json` for the candidate run, if there is one.
 
 Do not grade from a `--quick` harness run. If the pack says QUICK, ask for a full run.
@@ -59,7 +59,7 @@ Doneness values from hooks may be fractions (0.97) or percents (97). The harness
 | 24 | `auto.runs[].maxSurfaceDoneness` at 3 and 8 mm; end close-ups | At 3–10 mm, surface max no higher than the baseline's + 5 points and no charred strips in the close-ups. The 15 mm setting is outside this criterion. |
 | 25 | `d3k.samples` (`lockedShare`, slider values) | Sliders follow the robot and are locked for at least 90 % of samples. |
 | 26 | `d3k` median `hRpm`, `levels.d3kAtLevel` | Free play 10 ± 0.5 RPM; level 2 → 6, Insane → 50. |
-| 27 | `d3k.sequence` (free play) and `d3kLevel.sequence` | Criterion wording: at least 70 % of slices at 95–99 %, none below 90 or above 105 %. The baseline misses it (self-check 2026-12-05: free play 69.1 % with slices at 89, 89, 106, 107; level 5 76.3 % with one at 89; an earlier build 63.8 % with 87 and 107). Relaxed floor: at least 60 % at 95–99 % and none below 87 or above 108 %, in both runs; plus at least as good as the baseline on the share. |
+| 27 | `d3k.sequence` (free play) and `d3kLevel.sequence` | Criterion wording: at least 90 % of slices at 95–99 %, none below 90 or above 105 %. The baseline misses it (self-check 2026-12-05: free play 69.1 % with slices at 89, 89, 106, 107; level 5 76.3 % with one at 89; an earlier build 63.8 % with 87 and 107). Relaxed floor: at least 60 % at 95–99 % and none below 87 or above 108 %, in both runs; plus at least as good as the baseline on the share. |
 | 28 | `d3k.emptyAfterSeconds`, `d3k.gapsBetweenSlices.max` | Reaches empty within the time box; no gap over 25 s (55 s at 3 RPM). |
 | 29 | `d3k.end`, `leaderboard.afterEmpty`, `emptyFree.afterEmpty` | After empty in Döner 3000, a level and free play: spin 0 and heat 0 (readouts), status line says it finished (Döner 3000). |
 | 30 | `d3koff` | After switching off: sliders and Slice enabled within 1 s, a manual slice works, heat back to the slider value from before (`heatBeforeOn`), no console errors. |
