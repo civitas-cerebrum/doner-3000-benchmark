@@ -2,7 +2,7 @@
 
 **One prompt. One HTML file. A döner slicing robot that cooks, carves and plays its own game. Doner 3000 measures whether a coding agent can build a complete, polished 3D application in a single shot, and grades the result one acceptance criterion at a time against a hand-built baseline.**
 
-![71 acceptance criteria](https://img.shields.io/badge/acceptance%20criteria-71-orange)
+![74 acceptance criteria](https://img.shields.io/badge/acceptance%20criteria-74-orange)
 ![one prompt, no follow-up](https://img.shields.io/badge/prompt-one%20shot-blue)
 ![raw WebGL, no libraries](https://img.shields.io/badge/raw%20WebGL-no%20libraries-4EAA25)
 ![independent judge](https://img.shields.io/badge/graded%20by-independent%20judge-purple)
@@ -21,7 +21,7 @@
 5. Hand both evidence packs to a fresh judge session with ACCEPTANCE-CRITERIA.md.
 ```
 
-The result is 71 verdicts with evidence, plus the facts of the run: did the agent finish, how long did it take, how many tokens did it burn.
+The result is 74 verdicts with evidence, plus the facts of the run: did the agent finish, how long did it take, how many tokens did it burn.
 
 ## 🎯 What it tests
 
@@ -59,7 +59,7 @@ baseline/index.html ──┐                                 │
                       ├──▶ harness (same steps, same numbers, same screenshots)
 candidate index.html ─┘                                 │
                                                         ▼
-                              independent judge ──▶ 71 verdicts + run metrics
+                              independent judge ──▶ 74 verdicts + run metrics
 ```
 
 - **Same harness for both.** One script drives the baseline and the candidate through the same scenarios and records the same numbers and screenshots.
@@ -68,7 +68,7 @@ candidate index.html ─┘                                 │
 - **The run counts too.** Beside the verdicts: whether the agent finished, wall time, tokens, context compactions and how many reviewer agents it started.
 - **The pair is part of the task.** Criterion 48 grades whether a developer and an independent reviewer really worked as a pair, from the run's own review log.
 
-The headline number is how many of the 71 criteria pass.
+The headline number is how many of the 74 criteria pass.
 
 ## 📦 What is in this repository
 
@@ -76,7 +76,7 @@ The headline number is how many of the 71 criteria pass.
 |---|---|
 | [`PROMPT.md`](PROMPT.md) | The benchmark prompt. With `reference.png`, the only thing the agent under test receives. |
 | [`reference.png`](reference.png) | A picture of the baseline, attached to the prompt. |
-| [`ACCEPTANCE-CRITERIA.md`](ACCEPTANCE-CRITERIA.md) | The 71 criteria, grouped, each marked Measured or Judged. |
+| [`ACCEPTANCE-CRITERIA.md`](ACCEPTANCE-CRITERIA.md) | The 74 criteria, grouped, each marked Measured or Judged. |
 | [`judge/`](judge/) | The grading kit: the harness, the run metrics, the side-by-side comparison and the judge's instructions. |
 | [`baseline/index.html`](baseline/index.html) | The baseline. For the judge and for humans only. |
 
