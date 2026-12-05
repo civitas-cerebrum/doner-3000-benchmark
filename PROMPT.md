@@ -26,6 +26,8 @@ Never leave the page in a broken state: load it and exercise every mode with zer
 
 ## The scene
 
+**Photorealism is the goal.** The scene should look like a photograph of a real machine in a real kitchen, not like a diagram or a low-polygon toy: real materials (brushed and polished metal that reflects, glowing wire mesh, moist meat with fat and crust), believable proportions, rounded and bevelled edges where real parts have them, soft shadows, light that falls off and bounces warm from the burner, and enough geometric and texture detail that nothing reads as a plain box or a flat tint. Compare your render with `reference.png` side by side and keep improving until it is at least as convincing.
+
 A commercial döner robot standing on a floor in front of a solid dark background that still has depth (a soft gradient and a contact shadow, not a flat fill).
 
 **The meat.** A tall cone of stacked meat on a vertical spit, wider at the top, on a round base plate. It is the star of the scene: large in the frame, about as tall as the burner. Realistic layered-meat texture with a greasy sheen: warm, grainy highlights on the faces turned towards the burner, matte in shadow; the sheen follows the rotation and the heat. Nothing on top of the cone: no tomato, no garnish, no plate.
@@ -43,6 +45,8 @@ A commercial döner robot standing on a floor in front of a solid dark backgroun
 ## Craft
 
 A working page is not enough; it is graded on finish as well, against a hand-polished build.
+
+- The whole scene is photorealistic, as described under "The scene": materials, proportions, light and detail. Blocky primitives, flat colours and a dim, murky scene fail this.
 
 - The meat must read as meat at every stage: raw (pink, layered, moist), golden, crispy (a browned, glistening crust with visible layers) and charred (evenly darkened, not blotchy). A fresh cut face shows the stack's layers in its rawer colour.
 - The knife is a real carving blade: long, pointed, polished, with a visible edge, and it meets the meat where the cut happens.

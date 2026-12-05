@@ -130,6 +130,7 @@ These weigh the things that separate a working page from a finished one. Each is
 | 83 | Frame rate holds from the first slice to the empty spit: at least 60 frames per second on average over a full Döner 3000 run, with 95% of frames under 20 ms. | Measured |
 | 84 | No stalls: no frame longer than 100 ms during a full run, including late in the run when the pile and the cut surface are large. | Measured |
 | 85 | The motion is smooth to watch: the knife's stroke, the shavings' fall and the spit's turn have no visible stutter or popping. | Judged |
+| 87 | The scene is photorealistic: it reads like a photograph of a real machine, with real materials, believable proportions, soft shadows and light, and no plain boxes or flat tints. | Judged |
 
 ## Process
 
