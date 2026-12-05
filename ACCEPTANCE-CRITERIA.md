@@ -1,7 +1,5 @@
 # Acceptance criteria
 
-Draft: numbers are confirmed against the baseline before the first release.
-
 The judge gives every criterion its own verdict, independent of the others. "Measured" criteria are decided by the harness numbers. "Judged" criteria are decided by comparing the candidate with the baseline in the same views; the candidate passes when it is at least as good.
 
 Doneness is shown as a percentage: 0% raw, 95–99% perfectly crispy, above 110% charred. Slice doneness is the average through the slice's thickness.
