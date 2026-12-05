@@ -140,7 +140,23 @@ const perSlice = evs => evs.map(e => {
   if (e.rec && typeof e.rec === 'object') { const r = e.rec; row.rec = { doneness: toPct(r.doneness), donenessUnit: pctUnit(r.doneness), success: r.success, fraction: r.fraction, points: r.points, thicknessTop: r.thicknessTop, thicknessBottom: r.thicknessBottom, grams: r.grams }; }
   return row;
 });
-const seqSummary = rows => { const d = rows.map(r => r.doneness).filter(x => x != null); return { n: d.length, seq: d, stats: stats(d), in90_110: d.filter(x => x >= 90 && x <= 110).length, in95_99: d.filter(x => x >= 95 && x <= 99).length, over110: d.filter(x => x > 110).length, under70: d.filter(x => x < 70).length, first3: d.slice(0, 3) }; };
+const seqSummary = rows => { const d = rows.map(r => r.doneness).filter(x => x != null); return { n: d.length, seq: d, stats: stats(d), in90_110: d.filter(x => x >= 90 && x <= 110).length, in95_99: d.filter(x => x >= 95 && x <= 99).length, under90: d.filter(x => x < 90).length, over105: d.filter(x => x > 105).length, over110: d.filter(x => x > 110).length, under70: d.filter(x => x < 70).length, first3: d.slice(0, 3) }; };
+// Döner 3000 per-slice facts from the public hooks and readouts (criteria 28, 58, 90):
+// gaps in wall seconds and in the page's own clock (__score.elapsed), thickness from __slices (thicknessTop/Bottom) and the
+// readout numbers, grams per slice from __slices.grams and from the hGrams readout's change (only while it reads in grams).
+const d3kFacts = rows => {
+  const t0 = rows[0]?.t ?? 0;
+  const el = rows.map(x => x.elapsed); const elOk = el.length > 1 && el.every(v => typeof v === 'number') && el.some((v, i) => i && v > el[i - 1]);
+  const gapsWall = rows.slice(1).map((x, i) => +(x.t - rows[i].t).toFixed(2));
+  const gapsClock = elOk ? rows.slice(1).map((x, i) => +(el[i + 1] - el[i]).toFixed(2)) : null;
+  const per = rows.map((x, i) => ({ t: x.t, sinceFirst: +(x.t - t0).toFixed(1), d: x.doneness, top: x.rec?.thicknessTop ?? null, bottom: x.rec?.thicknessBottom ?? null, text: x.thkText, gramsHook: typeof x.rec?.grams === 'number' ? +x.rec.grams.toFixed(2) : null, gramsReadout: i && x.grams != null && rows[i - 1].grams != null && x.grams < 1000 ? +(x.grams - rows[i - 1].grams).toFixed(1) : null, fraction: x.rec?.fraction ?? null }));
+  const tb = per.filter(p => typeof p.top === 'number' && typeof p.bottom === 'number');
+  return { firstSliceAt: rows.length ? rows[0].t : null, gapsWall, gapsClock, gapClockSource: elOk ? '__score.elapsed' : 'none (wall only)', perSlice: per,
+    thicknessHook: tb.length ? { n: tb.length, max: +Math.max(...tb.flatMap(p => [p.top, p.bottom])).toFixed(2), min: +Math.min(...tb.flatMap(p => [p.top, p.bottom])).toFixed(2), maxDiff: +Math.max(...tb.map(p => Math.abs(p.top - p.bottom))).toFixed(2) } : null,
+    gramsHook: (() => { const g = per.map(p => p.gramsHook).filter(v => v != null); return g.length ? { n: g.length, min: Math.min(...g), under5: per.filter(p => p.gramsHook != null && p.gramsHook < 5).map(p => ({ t: p.t, g: p.gramsHook, d: p.d })) } : null; })(),
+    gramsReadoutUnder5: per.filter(p => p.gramsReadout != null && p.gramsReadout < 5).map(p => ({ t: p.t, g: p.gramsReadout })) };
+};
+const smokeNow = page => page.evaluate(() => ({ smoke: typeof window.__smoke === 'number' ? +window.__smoke.toFixed(4) : null, dark: typeof window.__smokeDark === 'number' ? +window.__smokeDark.toFixed(4) : null }));
 
 // ---------- scenarios ----------
 const S = {};
@@ -173,6 +189,27 @@ S.static = async r => {
   };
 };
 
+// criterion 86: each slice (readout doneness) against the review that names it (a review's doneness within 1.5 points of the slice's),
+// with a direction word check on the comment: underdone words vs overdone words. The judge reads the texts as well.
+const UNDER_W = /\b(raw|pink|under|undercooked|underdone|uncooked|tartare|bloody|cold|chewy|rubbery|needs? (more|longer)|more minutes|longer on|not (cooked|done)|still (raw|pink))/i;
+const OVER_W = /\b(burn|burnt|burned|charr|char\b|black|overdone|overcooked|over-cooked|dry|ash|cinder|carbon|bitter|smok|leather|cremat|incinerat)/i;
+const reviewMatch = (rows, reviews) => {
+  const rv = reviews.map((v, k) => ({ k, stars: v.stars, d: toPct(v.doneness), slice: v.slice, text: String(v.text || ''), under: UNDER_W.test(String(v.text || '')), over: OVER_W.test(String(v.text || '')) }));
+  const used = new Set();
+  const per = rows.filter(x => x.doneness != null).map((x, i) => {
+    const m = rv.find(v => !used.has(v.k) && v.d != null && Math.abs(v.d - x.doneness) <= 1.5); if (m) used.add(m.k);
+    const kind = x.doneness < 70 ? 'raw' : x.doneness > 110 ? 'burnt' : x.doneness >= 95 && x.doneness <= 99 ? 'perfect' : x.doneness < 95 ? 'under' : 'over';
+    return { slice: i + 1, doneness: x.doneness, kind, review: m ? { stars: m.stars, text: m.text.slice(0, 100), d: +m.d.toFixed(1), underWords: m.under, overWords: m.over } : null };
+  });
+  const reviewed = per.filter(p => p.review);
+  return { perSlice: per, unmatchedReviews: rv.filter(v => !used.has(v.k)).map(v => ({ stars: v.stars, d: v.d, text: v.text.slice(0, 80) })),
+    rawOrBurntUnreviewed: per.filter(p => (p.kind === 'raw' || p.kind === 'burnt') && !p.review).map(p => p.slice),
+    starsWrong: reviewed.filter(p => (p.kind === 'perfect' && p.review.stars !== 5) || ((p.kind === 'raw' || p.kind === 'burnt') && p.review.stars !== 1)).map(p => p.slice),
+    starsNotMonotone: (() => { const a = reviewed.map(p => ({ off: p.doneness < 95 ? 95 - p.doneness : p.doneness > 99 ? p.doneness - 99 : 0, s: p.review.stars })); const bad = []; for (const x of a) for (const y of a) if (x.off + 3 < y.off && x.s < y.s) bad.push([x, y]); return bad.length; })(),
+    directionWrong: reviewed.filter(p => (p.doneness < 90 && p.review.overWords && !p.review.underWords) || (p.doneness > 105 && p.review.underWords && !p.review.overWords)).map(p => p.slice),
+    directionUnclear: reviewed.filter(p => (p.doneness < 90 && !p.review.underWords) || (p.doneness > 105 && !p.review.overWords)).map(p => p.slice) };
+};
+
 S.freeplay = async r => {
   const out = { steps: [] };
   // 1. a deliberately raw slice: no heat, thickest slice, cut at once
@@ -199,7 +236,8 @@ S.freeplay = async r => {
   const reviews = Array.isArray(hk.reviews) ? hk.reviews : [];
   return { ...out, slices: rows, sequence: seqSummary(rows), reviews, reviewDonenessUnit: reviews.length ? pctUnit(reviews.map(v => v.doneness).find(x => typeof x === 'number' && x > 3) ?? reviews[0].doneness) : null,
     reviewsVsDoneness: reviews.map(v => ({ slice: v.slice, stars: v.stars, doneness: toPct(v.doneness), rawDoneness: v.doneness, text: String(v.text).slice(0, 120) })), finalScore: hk.score, final: await r.read(),
-    gramsVsThickness: rows.map((x, i) => ({ slice: i + 1, thkText: x.thkText, dGrams: i ? +((x.grams ?? 0) - (rows[i - 1].grams ?? 0)).toFixed(1) : x.grams })) };
+    gramsVsThickness: rows.map((x, i) => ({ slice: i + 1, thkText: x.thkText, dGrams: i ? +((x.grams ?? 0) - (rows[i - 1].grams ?? 0)).toFixed(1) : x.grams })),
+    reviewMatch: reviewMatch(rows, reviews) };
 };
 
 S.depth = async r => {
@@ -296,15 +334,15 @@ S.auto = async r => {
   return { runs: res };
 };
 
-S.d3k = async r => {
+S.d3k = async (r, boxS) => {
   const out = { samples: [], shotsAtLeft: {} };
   await sleep(1000); out.before = await r.read(); await r.frames(true);
   out.toggle = await r.setCheck('d3k', true);
   const t0 = Date.now(); let emptyAt = null, emptyPage = null; const marks = [75, 50, 25, 10];
-  const box = (+flags.d3kmax || T(900, 25)) * 1000;
+  const box = (boxS || +flags.d3kmax || T(900, 25)) * 1000;
   while (Date.now() - t0 < box) {
-    const x = await r.read(); const left = num(x.hLeft);
-    out.samples.push({ sliceDisabled: x.sliceDisabled, t: +((Date.now() - t0) / 1000).toFixed(1), rpm: x.rpm, heat: x.heat, thk: x.thk, thkText: x.thkText, hRpm: x.hRpm, hHeat: x.hHeat, left: x.hLeft, info: x.d3kInfo, d3k: x.d3k });
+    const x = await r.read(); const left = num(x.hLeft); const sm = await smokeNow(r.page);
+    out.samples.push({ smoke: sm.smoke, smokeDark: sm.dark, sliceDisabled: x.sliceDisabled, t: +((Date.now() - t0) / 1000).toFixed(1), rpm: x.rpm, heat: x.heat, thk: x.thk, thkText: x.thkText, hRpm: x.hRpm, hHeat: x.hHeat, left: x.hLeft, info: x.d3kInfo, d3k: x.d3k });
     for (const m of marks) if (left != null && left <= m && !out.shotsAtLeft[m]) { out.shotsAtLeft[m] = await r.shot(`left-${m}`); }
     if (left === 0 && emptyAt == null) { emptyAt = Date.now(); emptyPage = x.now / 1000; }
     if (emptyAt && Date.now() - emptyAt > 10000) break;
@@ -321,12 +359,17 @@ S.d3k = async r => {
   const running = out.samples.filter(x => x.d3k?.on && num(x.left) > 0);
   out.sliceDisabledShare = running.length ? +(running.filter(x => x.sliceDisabled).length / running.length).toFixed(3) : null;
   out.level = (await r.read()).level;
+  // criterion 89: a normal Döner 3000 run makes no smoke at all (sampled every 0.5 s while it runs, until empty)
+  { const sv = out.samples.filter(x => num(x.left) > 0 && typeof x.smoke === 'number'); out.smoke = { samples: sv.length, max: sv.length ? Math.max(...sv.map(x => x.smoke)) : null, over002: sv.filter(x => x.smoke >= 0.02).length, firstOver002At: sv.find(x => x.smoke >= 0.02)?.t ?? null, hook: typeof out.samples[0]?.smoke === 'number' ? 'number' : 'missing' }; }
   return { ...out, slices: rows, sequence: seqSummary(rows), gapsBetweenSlices: { stats: stats(gaps), max: gaps.length ? Math.max(...gaps) : null, list: gaps }, lastSliceToEmpty: emptyPage != null && rows.length ? +(emptyPage - rows[rows.length - 1].t).toFixed(1) : null,
-    thicknessTexts: [...new Set(rows.map(x => x.thkText))].slice(0, 60), statusLine: { changes: info.length, distinct: new Set(info.map(x => x.text)).size, changesUnder500ms: infoGaps.filter(g => g < 500).length, texts: [...new Set(info.map(x => x.text))].slice(0, 40) } };
+    facts: d3kFacts(rows), thicknessTexts: [...new Set(rows.map(x => x.thkText))].slice(0, 60), statusLine: { changes: info.length, distinct: new Set(info.map(x => x.text)).size, changesUnder500ms: infoGaps.filter(g => g < 500).length, texts: [...new Set(info.map(x => x.text))].slice(0, 40) } };
 };
 
-// a full Döner 3000 run inside a level (default level 5, --d3klevel=n); runs in parallel with others, frame times are not graded from it
-S.d3kLevel = async r => { const lv = await r.setLevel(flags.d3klevel || 5); await sleep(1500); return { levelSet: lv, ...(await S.d3k(r)) }; };
+// full Döner 3000 runs inside levels (criterion 27 "at every level", 28 at 3 RPM, 58, 90); they run in the pool, frame times are not graded from them.
+// Default levels 1 (3 RPM, slowest), 5, 10 (30 RPM) and Insane (11); --d3klevels=all runs 1-11, --d3klevels=2,7 any list.
+const D3K_LEVELS = (flags.d3klevels === 'all' ? '1,2,3,4,5,6,7,8,9,10,11' : String(flags.d3klevels || flags.d3klevel || (QUICK ? '5' : '1,5,10,11'))).split(',').filter(Boolean);
+const d3kLevelBox = lv => (+flags.d3kmax || T(+lv === 1 ? 1800 : +lv <= 3 ? 1300 : 900, 25));
+for (const lv of D3K_LEVELS) S['d3kLevel' + lv] = async r => { const set = await r.setLevel(lv); await sleep(1500); return { levelSet: set, level: lv, ...(await S.d3k(r, d3kLevelBox(lv))) }; };
 
 // criterion 74: make the cone uneven by hand (thick cuts on one side), then hand over to Döner 3000 and watch it level the surface
 S.d3kUneven = async r => {
@@ -415,20 +458,116 @@ S.emptyFree = async r => {
   return { cuts, seconds: Math.round((Date.now() - t0) / 1000), reachedEmpty: reached, afterEmpty: { hRpm: e.hRpm, hHeat: e.hHeat, rpm: e.rpm, heat: e.heat, d3kInfo: e.d3kInfo } };
 };
 
-// criterion 72: a recess cut by hand (spit stopped, three 15 mm strokes on one face) next to faces that stick out, then roast while turning.
-// Per-point doneness is not public: the evidence is close-ups at fixed times, judged side by side. A smooth fresh cone with the same roast is the control.
+// criterion 72: cuts deeper than the meat around them, then roast while turning. Per-point doneness is not public, so the evidence is
+// rotating bursts (8 frames over one turn at 6 RPM) at fixed times, judged side by side with the baseline. Four fresh cones, same roast:
+// one 5 mm and one 10 mm stroke with the spit stopped, a deep hand-cut recess (three 15 mm strokes, spit stopped), and a smooth control.
 S.recess = async r => {
-  const out = {};
-  for (const kind of ['recess', 'smooth']) {
-    if (kind === 'smooth') { await r.page.reload(); await sleep(1500); }
-    await r.setRange('rpm', 0); await r.setRange('heat', 0); await r.setRange('thk', 15); await sleep(800);
-    if (kind === 'recess') { out.cuts = []; for (let i = 0; i < 3; i++) { const c = await r.sliceAndWait(); out.cuts.push(c.ok); await sleep(600); } }
+  const out = { note: 'each cone: spit stopped for the cuts (heat 0), then heat 6 at 6 RPM; bursts of 8 frames 1.25 s apart (one turn) starting at 0, 15 and 30 s. The cut faces the knife; one of the 8 frames shows it to the camera.' };
+  for (const [kind, thk, n] of [['groove5', 5, 1], ['groove10', 10, 1], ['recess', 15, 3], ['smooth', 15, 0]]) {
+    if (kind !== 'groove5') { await r.page.reload(); await sleep(1500); }
+    await r.setRange('rpm', 0); await r.setRange('heat', 0); await r.setRange('thk', thk); await sleep(800);
+    const cuts = []; for (let i = 0; i < n; i++) { const c = await r.sliceAndWait(); const row = perSlice(c.ev).slice(-1)[0]; cuts.push({ ok: c.ok, top: row?.rec?.thicknessTop ?? null, bottom: row?.rec?.thicknessBottom ?? null, readout: row?.thkText ?? null }); await sleep(600); }
     await r.wheel(-150, 4); await sleep(500);
-    await r.setRange('heat', 8); await r.setRange('rpm', 6); const shots = [];
-    for (const t of [0, 15, 30, 45]) { if (t) await sleep(T(15000, 4000)); await r.setRange('rpm', 0); await sleep(T(2600, 800)); shots.push(await r.shot(`${kind}-${t}s`)); await r.setRange('rpm', 6); }
-    out[kind] = { shots, hDone: (await r.read()).hDone };
+    await r.setRange('heat', 6); await r.setRange('rpm', 6); const bursts = {};
+    for (const t of QUICK ? [0, 15] : [0, 15, 30]) { if (t) await sleep(T(5000, 3000)); /* a burst takes 10 s: bursts start 15 s apart */ const b = []; for (let i = 0; i < 8; i++) { b.push(await r.shot(`${kind}-${t}s-${i}`)); await sleep(1250); } bursts[t] = b; }
+    out[kind] = { cuts, bursts, hDone: (await r.read()).hDone };
   }
-  out.note = 'spit stopped for each shot; the recess faces the camera only if the stopped angle matches, so judge across the frames';
+  return out;
+};
+
+// criterion 88: a rigid, physical straight blade. Fresh cones (heat 0), one manual stroke each at 3, 8 and 15 mm with the spit stopped and
+// turning at 6 RPM: __slices thicknessTop / thicknessBottom and the thickness readout against the slider, and grams. Then a ridged cone (a deep
+// recess cut with the spit stopped) carved at 3 mm while turning, with orbit strips before and after for the judged half (ridges come off, no meat
+// left standing past the blade).
+S.blade = async r => {
+  const out = { cuts: [] };
+  const fresh = async () => { await r.page.reload(); await sleep(1500); await r.setRange('heat', 0); };
+  const cut = async (tag, thk, rpm) => {
+    await r.setRange('rpm', rpm); await r.setRange('thk', thk); await sleep(rpm ? 1500 : 800);
+    const g0 = grams((await r.read()).hGrams); const c = await r.sliceAndWait(6000); await sleep(400); const x = await r.read(); const row = perSlice(c.ev).slice(-1)[0] || null;
+    const rec = { tag, thk, rpm, ok: c.ok, top: row?.rec?.thicknessTop ?? null, bottom: row?.rec?.thicknessBottom ?? null, readout: x.thkText, gramsHook: row?.rec?.grams ?? null, gramsReadout: g0 != null && grams(x.hGrams) != null ? +(grams(x.hGrams) - g0).toFixed(1) : null, fraction: row?.rec?.fraction ?? null };
+    out.cuts.push(rec); return rec;
+  };
+  const strip = async tag => { const f = []; for (let i = 0; i < 4; i++) { if (i) await r.drag(260, 0); await sleep(400); f.push(await r.shot(`${tag}-orbit-${i * 260}px`)); } await r.drag(-780, 0); await sleep(300); return f; };
+  for (const rpm of [0, 6]) for (const thk of (QUICK ? [8] : [3, 8, 15])) { await fresh(); await cut(`fresh-${thk}mm-${rpm}rpm`, thk, rpm); }
+  // the same spot twice, spit stopped: the second 8 mm stroke again reads about 8 mm
+  await cut('second-8mm-0rpm', 8, 0);
+  // a ridged cone: a deep recess with the spit stopped, then 3 mm strokes while turning take the ridges off
+  await fresh(); for (let i = 0; i < 3; i++) await cut(`recess-${i + 1}`, 15, 0);
+  await r.wheel(-150, 4); await sleep(500); out.ridgedBefore = await strip('ridged-before');
+  for (let i = 0; i < (QUICK ? 2 : 8); i++) { await cut(`over-ridge-${i + 1}`, 3, 6); await sleep(300); }
+  await r.setRange('rpm', 0); await sleep(1200); out.ridgedAfter = await strip('ridged-after');
+  const f = thk => out.cuts.filter(c => c.tag.startsWith(`fresh-${thk}mm`));
+  // grams relative to the 3 mm stroke at the same spin
+  const gOf = c => c.gramsHook ?? c.gramsReadout; const g3 = rpm => gOf(f(3).find(c => c.rpm === rpm) || {});
+  out.summary = Object.fromEntries([3, 8, 15].map(t => [t + 'mm', f(t).map(c => ({ rpm: c.rpm, top: c.top == null ? null : +c.top.toFixed(2), bottom: c.bottom == null ? null : +c.bottom.toFixed(2), readout: c.readout, grams: gOf(c) == null ? null : +gOf(c).toFixed(1), gramsVs3mm: g3(c.rpm) ? +((gOf(c) || 0) / g3(c.rpm)).toFixed(2) : null }))]));
+  return out;
+};
+
+// criteria 92 and 93: cooking pace and smoke onset, each on a fresh cone, sampled on the wall clock.
+// 93a: heat 10 at 10 RPM, seconds until the hDone readout reaches 95 %. 93b / 92: spit stopped at heat 10, sampled every second for
+// 30 s (longer, up to 45 s, until 10 s after the first smoke): seconds to the first __smoke > 0.03, hDone then, and __smokeDark
+// at that moment and after it (92: starts light, then rises towards black). Far side staying raw: judged on pace-stopped-* shots.
+S.pace = async r => {
+  const out = {};
+  await r.setRange('heat', 0); await r.setRange('rpm', 10); await r.setRange('thk', 5); await sleep(1500);
+  await r.setRange('heat', 10); let t0 = Date.now(), hit = null; const crisp = [];
+  while (Date.now() - t0 < T(60000, 30000)) { const x = await r.read(); const d = num(x.hDone), t = +((Date.now() - t0) / 1000).toFixed(2); crisp.push([t, d]); if (d != null && d >= 95) { hit = t; break; } await sleep(250); }
+  out.crispy = { secondsTo95: hit, samples: crisp.filter((_, i) => i % 4 === 0) };
+  await r.shot('turning-at-95');
+  await r.page.reload(); await sleep(1500); await r.setRange('heat', 0); await r.setRange('rpm', 0); await sleep(1500);
+  await r.setRange('heat', 10); t0 = Date.now(); const tr = []; let onset = null;
+  while (true) { const t = (Date.now() - t0) / 1000; if (t > 45 || (t >= 30 && (!onset || t >= onset.t + 10))) break; const x = await r.read(); const s = await smokeNow(r.page); const row = { t: +t.toFixed(2), hDone: num(x.hDone), smoke: s.smoke, dark: s.dark }; tr.push(row); if (!onset && (s.smoke ?? 0) > 0.03) onset = row; await sleep(Math.max(0, 1000 - ((Date.now() - t0) % 1000))); }
+  const after = onset ? tr.filter(x => x.t >= onset.t) : [];
+  const drops = after.slice(1).map((x, i) => +((x.dark ?? 0) - (after[i].dark ?? 0)).toFixed(4)).filter(v => v < 0);
+  out.stopped = { onset, secondsToSmoke: onset?.t ?? null, hDoneAtSmoke: onset?.hDone ?? null, darkAtOnset: onset?.dark ?? null, darkEnd: after.at(-1)?.dark ?? null, largestDarkDrop: drops.length ? Math.min(...drops) : 0, darkSeries: after.map(x => x.dark), trace: tr };
+  out.shots = [await r.shot('stopped-default')]; for (let i = 1; i <= 3; i++) { await r.drag(260, 0); await sleep(300); out.shots.push(await r.shot(`stopped-orbit-${i * 260}px`)); }
+  return out;
+};
+
+// criterion 89: smoke from char past 120 %. Public: window.__smoke and __smokeDark (0..1, PROMPT.md), the hDone readout, screenshots.
+// 1. negative control: a turning cone (heat 7, 6 RPM) cooked evenly up to a surface reading of 100 %: no smoke.
+// 2. spit stopped at heat 10: the burner side chars; smoke onset, strength and darkness over time; orbit strip (smoke from that side only).
+// 3. turning at 10 RPM: a burst over one turn (the smoke turns with the spit).
+// 4. heat 0 (char keeps smoking without heat), 15 mm strokes with 5 s of samples after each until __smoke < 0.02: how fast it clears.
+S.smoke = async r => {
+  const has = await r.page.evaluate(() => ({ smoke: typeof window.__smoke, dark: typeof window.__smokeDark }));
+  if (has.smoke !== 'number') r.missing.add('__smoke'); if (has.dark !== 'number') r.missing.add('__smokeDark');
+  const trace = [], t0 = Date.now();
+  const sample = async phase => { const x = await r.read(); const s = await smokeNow(r.page); const row = { t: +((Date.now() - t0) / 1000).toFixed(2), phase, hDone: num(x.hDone), ...s }; trace.push(row); return row; };
+  const out = { hookTypes: has };
+  await r.setRange('rpm', 6); await r.setRange('heat', 7); await r.setRange('thk', 15);
+  let last; const ta = Date.now();
+  while (Date.now() - ta < T(150000, 30000)) { last = await sample('turning'); if (last.hDone >= 100) break; await sleep(1000); }
+  const neg = trace.filter(x => x.phase === 'turning');
+  out.negative = { reached100: (last?.hDone ?? 0) >= 100, hDoneMax: Math.max(...neg.map(x => x.hDone ?? 0)), smokeMax: Math.max(...neg.map(x => x.smoke ?? 0)), smokeMaxWhileHDoneUnder100: Math.max(0, ...neg.filter(x => (x.hDone ?? 0) < 100).map(x => x.smoke ?? 0)) };
+  await r.shot('turning-100');
+  await r.setRange('rpm', 0); await r.setRange('heat', 10);
+  let onset = null; const tb = Date.now();
+  while (Date.now() - tb < T(180000, 30000)) { const s = await sample('stopped'); if (onset == null && (s.smoke ?? 0) > 0.02) onset = s; if (onset && s.t - onset.t >= T(40, 8)) break; await sleep(1000); }
+  const st = trace.filter(x => x.phase === 'stopped'), lit = st.filter(x => (x.smoke ?? 0) > 0.02);
+  const half = Math.floor(lit.length / 2), avg = a => (a.length ? +(a.reduce((p, x) => p + (x.dark ?? 0), 0) / a.length).toFixed(3) : null);
+  out.stopped = { onset, secondsToOnset: onset ? +(onset.t - st[0].t).toFixed(1) : null, smokeMax: Math.max(0, ...st.map(x => x.smoke ?? 0)), darkFirstHalf: avg(lit.slice(0, half)), darkSecondHalf: avg(lit.slice(half)), darkAtOnset: onset?.dark ?? null, darkAtEnd: st.at(-1)?.dark ?? null, hDoneAtOnset: onset?.hDone ?? null, hDoneAtEnd: st.at(-1)?.hDone ?? null };
+  out.stoppedShots = [await r.shot('stopped-default')]; for (let i = 1; i <= 3; i++) { await r.drag(260, 0); await sleep(400); out.stoppedShots.push(await r.shot(`stopped-orbit-${i * 260}px`)); }
+  await r.drag(-780, 0); await sleep(300); await r.wheel(-150, 3); await sleep(400); out.stoppedShots.push(await r.shot('stopped-zoom')); await r.wheel(150, 3); await sleep(300);
+  await r.setRange('heat', 3); await r.setRange('rpm', 10); await sleep(1500); out.turningBurst = []; for (let i = 0; i < 8; i++) { out.turningBurst.push(await r.shot(`turning-burst-${i}`)); await sample('turning-burst'); await sleep(600); }
+  // each stroke: smoke sampled for 5 s after the stroke ends; settle = time until 90 % of that stroke's drop has happened
+  // (smoke follows the char with a lag; this measures the lag whichever stroke takes the last char)
+  // heat off for the cutting, so the fresh faces cannot char again; char still smokes without heat (checked before the first stroke)
+  await r.setRange('heat', 0); await sleep(3000); out.smokeAtHeat0BeforeCutting = (await smokeNow(r.page)).smoke;
+  await r.setRange('thk', 15); const strokes = []; let cleared = null;
+  for (let i = 0; i < T(24, 5) && !cleared; i++) {
+    const before = await smokeNow(r.page); const c = await r.sliceAndWait(6000); const tEnd = Date.now(); const tr = [];
+    while (Date.now() - tEnd < 5000) { const s = await sample('cutting'); tr.push({ dt: +((Date.now() - tEnd) / 1000 + 0.25).toFixed(2), s: s.smoke ?? null }); if (!cleared && (s.smoke ?? 1) < 0.02) cleared = { stroke: i + 1, secondsAfterStroke: tr.at(-1).dt }; await sleep(150); }
+    const s0 = before.smoke ?? null, s5 = tr.at(-1)?.s ?? null, drop = s0 != null && s5 != null ? s0 - s5 : null;
+    const settle = drop != null && drop >= 0.02 ? (tr.find(x => x.s != null && x.s <= s0 - 0.9 * drop)?.dt ?? null) : null;
+    strokes.push({ i: i + 1, ok: c.ok, smokeBefore: s0, smokeAfter5s: s5, drop: drop == null ? null : +drop.toFixed(4), settleSeconds: settle });
+  }
+  let rebound = 0; if (cleared) { for (let i = 0; i < 6; i++) { await sleep(500); const s = await sample('after-clear'); rebound = Math.max(rebound, s.smoke ?? 0); } }
+  await r.shot('after-clear');
+  const settles = strokes.map(x => x.settleSeconds).filter(v => v != null);
+  out.clearing = { strokes, cleared, maxSmokeInTheNext3s: cleared ? rebound : null, settleSecondsMax: settles.length ? Math.max(...settles) : null, strokesWithDrop: settles.length };
+  out.trace = trace.filter((x, i) => x.phase !== 'turning' || i % 3 === 0);
   return out;
 };
 
@@ -600,10 +739,11 @@ S.cook = async r => {
 };
 
 // ---------- runner ----------
-const ORDER = ['static', 'd3k', 'freeplay', 'depth', 'keyboard', 'pause', 'reset', 'auto', 'd3kLevel', 'd3kUneven', 'd3koff', 'emptyFree', 'recess', 'craft', 'levels', 'insane', 'multiplier', 'leaderboard', 'storageBlocked', 'sound', 'phone', 'views', 'cook'];
+const ORDER = ['static', 'd3k', 'pace', ...D3K_LEVELS.map(l => 'd3kLevel' + l), 'leaderboard', 'freeplay', 'depth', 'keyboard', 'pause', 'reset', 'auto', 'd3kUneven', 'd3koff', 'emptyFree', 'recess', 'blade', 'smoke', 'craft', 'levels', 'insane', 'multiplier', 'storageBlocked', 'sound', 'phone', 'views', 'cook'];
 // frame-time scenarios: always run alone and one after another, before the pool; never graded from a parallel run
-const ALONE = ['static', 'd3k'];
-const BUDGET = { static: [60, 30], freeplay: [300, 90], depth: [360, 100], d3kLevel: [960, 70], d3kUneven: [200, 70], emptyFree: [360, 60], recess: [200, 60], craft: [300, 90], keyboard: [260, 60], pause: [60, 40], reset: [60, 40], auto: [420, 80], d3k: [960, 70], d3koff: [90, 45], levels: [200, 60], insane: [120, 50], multiplier: [80, 40], leaderboard: [700, 90], storageBlocked: [60, 40], sound: [60, 40], phone: [60, 40], views: [180, 90], cook: [150, 70] };
+// pace (criteria 92, 93) is timed on the wall clock: it runs alone too
+const ALONE = ['static', 'd3k', 'pace'];
+const BUDGET = { static: [60, 30], freeplay: [300, 90], depth: [360, 100], blade: [240, 90], smoke: [420, 120], pace: [150, 120], ...Object.fromEntries(D3K_LEVELS.map(l => ['d3kLevel' + l, [d3kLevelBox(l) + 120, 70]])), d3kUneven: [200, 70], emptyFree: [360, 60], recess: [300, 120], craft: [300, 90], keyboard: [260, 60], pause: [60, 40], reset: [60, 40], auto: [420, 80], d3k: [960, 70], d3koff: [90, 45], levels: [200, 60], insane: [200, 50], multiplier: [80, 40], leaderboard: [700, 90], storageBlocked: [60, 40], sound: [60, 40], phone: [60, 40], views: [180, 90], cook: [150, 70] };
 const only = flags.only ? String(flags.only).split(',') : null, skip = flags.skip ? String(flags.skip).split(',') : [];
 const plan = ORDER.filter(n => (!only || only.includes(n)) && !skip.includes(n));
 

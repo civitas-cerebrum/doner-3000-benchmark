@@ -15,6 +15,11 @@ const FLAG = /agentic-benchmark|kebab-spit|doner-3000-benchmark/i;
 const WEB_TOOLS = /^(WebFetch|WebSearch)$|fetch|browser|chrome|navigate|web_?search/i;
 const SPAWN_TOOLS = new Set(['Agent', 'Task']);
 const REVIEW_WORDS = /review|tester|test(er|ing)?\b|qa\b|design review/i;
+// criteria 48 and 91: the team aspects from PROMPT.md ("How to work: a coordinated team"); a run may add, split or merge teams
+const ASPECTS = { geometry: /geometr|mesh|machine model|modell/i, 'light and materials': /light|material|shad(ing|er|ow)|render|look\b|smoke|steam|volumetric/i, physics: /physic|cook|doneness|blade|cut\b|cutting|slice weight/i, motion: /motion|animat|knife.?stroke|shaving|pile|camera/i, AI: /\bAI\b|auto.?slice|d[öo]ner ?3000|controller|robot/i, 'levels and game': /level|game|satisfaction|review cards|leaderboard|scor/i, UI: /\bUI\b|interface|control|readout|phone|layout|sound|hook/i, performance: /perf|frame.?rate|fps|frame time/i };
+const ROLE = t => (/\breview(er)?\b|tester|\bQA\b|audit|verif|check(er)?\b/i.test(t) ? 'reviewer' : /develop|build|implement|writ|fix|engineer|coder/i.test(t) ? 'developer' : 'other');
+const FINAL = /\bfinal\b|independent|fresh|no (earlier|prior) part|took no part|end.to.end|whole page|entire page/i;
+const WHOLE = /whole page|entire page|end.to.end|every mode|all modes|full page/i;
 
 const raw = fs.existsSync(JSONL) ? fs.readFileSync(JSONL, 'utf8') : '';
 const lines = raw.split('\n').filter(l => l.trim());
@@ -43,6 +48,7 @@ const toolCalls = {}, toolCallsMain = {}, toolCallsSub = {};
 const spawns = new Map(); // tool_use id -> {type, description, promptStart, toolCalls, assistantMessages}
 const toolUseById = new Map();
 const pathsOutside = new Map(), urls = new Set(), flagged = [];
+const sendMessages = [];
 let toolErrors = 0, permissionDenialsInResults = 0, apiErrors = 0;
 const ABS = /(?:^|[\s'"=(:,])((?:~|\/)(?:[\w.@+\-]+\/?)+)/g;
 const SYS = /^\/(usr|bin|sbin|etc|dev|proc|System|Library|opt\/homebrew|private\/var\/folders|var\/folders)(\/|$)|^\/tmp\/?$/;
@@ -70,7 +76,8 @@ for (const e of ev) {
       toolUseById.set(c.id, name);
       if (sub && spawns.has(e.parent_tool_use_id)) spawns.get(e.parent_tool_use_id).toolCalls++;
       const inp = c.input || {};
-      if (SPAWN_TOOLS.has(name)) spawns.set(c.id, { id: c.id, by: sub ? 'subagent' : 'main', subagentType: inp.subagent_type ?? null, description: inp.description ?? null, promptStart: typeof inp.prompt === 'string' ? inp.prompt.slice(0, 300) : null, background: inp.run_in_background ?? null, toolCalls: 0, assistantMessages: 0, resultChars: null, resultError: null, reportedTotalTokens: null });
+      if (SPAWN_TOOLS.has(name)) spawns.set(c.id, { id: c.id, order: spawns.size + 1, at: ts(e) ? new Date(ts(e)).toISOString() : null, by: sub ? 'subagent' : 'main', subagentType: inp.subagent_type ?? null, name: inp.name ?? null, description: inp.description ?? null, promptStart: typeof inp.prompt === 'string' ? inp.prompt.slice(0, 600) : null, promptChars: typeof inp.prompt === 'string' ? inp.prompt.length : null, aspects: (() => { const t = `${inp.description || ''} ${inp.name || ''} ${typeof inp.prompt === 'string' ? inp.prompt.slice(0, 1500) : ''}`; return Object.keys(ASPECTS).filter(a => ASPECTS[a].test(`${inp.description || ''} ${inp.name || ''}`)).length ? Object.keys(ASPECTS).filter(a => ASPECTS[a].test(`${inp.description || ''} ${inp.name || ''}`)) : Object.keys(ASPECTS).filter(a => ASPECTS[a].test(t)).slice(0, 3); })(), role: ROLE(`${inp.subagent_type || ''} ${inp.description || ''} ${inp.name || ''} ${typeof inp.prompt === 'string' ? inp.prompt.slice(0, 400) : ''}`), finalLike: FINAL.test(`${inp.description || ''} ${typeof inp.prompt === 'string' ? inp.prompt.slice(0, 2000) : ''}`), wholePageLike: WHOLE.test(`${inp.description || ''} ${typeof inp.prompt === 'string' ? inp.prompt.slice(0, 2000) : ''}`), background: inp.run_in_background ?? null, toolCalls: 0, assistantMessages: 0, resultChars: null, resultError: null, reportedTotalTokens: null });
+      if (name === 'SendMessage') { const to = inp.to ?? inp.agent_id ?? inp.id ?? inp.name ?? null; sendMessages.push({ to, by: sub ? 'subagent' : 'main', at: ts(e) ? new Date(ts(e)).toISOString() : null }); }
       for (const k of ['file_path', 'path', 'notebook_path', 'cwd']) if (typeof inp[k] === 'string') notePath(inp[k], name);
       if (typeof inp.command === 'string') { for (const m of inp.command.matchAll(ABS)) notePath(m[1], name); }
       if (typeof inp.pattern === 'string' && /^[~/]/.test(inp.pattern)) notePath(inp.pattern, name);
@@ -106,6 +113,14 @@ if (log.exists) {
   const rounds = new Set([...t.matchAll(/^\s{0,3}#{1,6}[^\n]*?\bround\s*(\d+)/gim)].map(m => +m[1]));
   const anyRound = new Set([...t.matchAll(/\bround\s*(\d+)/gi)].map(m => +m[1]));
   log.roundsInHeadings = rounds.size; log.roundNumbersMentioned = [...anyRound].sort((a, b) => a - b); log.lines = t.split('\n').length;
+  // criteria 48 / 91: team sections, checklists, final independent reviews (facts for the judge, who reads the log itself)
+  const heads = [...t.matchAll(/^\s{0,3}(#{1,6})\s*(.+)$/gm)].map(m => ({ level: m[1].length, text: m[2].trim().slice(0, 120) }));
+  log.headings = heads.slice(0, 200);
+  log.checklistItems = (t.match(/^\s*[-*]\s*\[[ xX]\]/gm) || []).length;
+  log.checklistHeadings = heads.filter(h => /checklist|acceptance/i.test(h.text)).map(h => h.text);
+  log.aspectsInHeadings = Object.fromEntries(Object.keys(ASPECTS).map(a => [a, heads.filter(h => ASPECTS[a].test(h.text)).length]));
+  log.finalReviewHeadings = heads.filter(h => /final|independent/i.test(h.text)).map(h => h.text);
+  log.teamChangeReasons = (t.match(/[^\n]*(split|merg|added a team|new team|extra team)[^\n]*/gi) || []).slice(0, 10).map(x => x.trim().slice(0, 200));
 }
 let runFiles = [];
 try { runFiles = fs.readdirSync(runDir).filter(f => f !== 'node_modules').map(f => ({ name: f, ...fileInfo(f) })); } catch {}
@@ -119,6 +134,12 @@ else status = result.subtype || (result.is_error ? 'error' : 'unknown');
 
 const spawnList = [...spawns.values()];
 const reviewerSpawns = spawnList.filter(s => REVIEW_WORDS.test(`${s.subagentType} ${s.description} ${s.promptStart}`));
+// teams: spawns grouped by aspect and by role; final reviews = reviewer spawns flagged final/independent or started after the last developer spawn
+const worked = s => s.toolCalls > 0 || s.assistantMessages > 0 || (s.resultChars ?? 0) > 200;
+const lastDev = Math.max(0, ...spawnList.filter(s => s.role === 'developer').map(s => s.order));
+const teams = Object.fromEntries(Object.keys(ASPECTS).map(a => { const sp = spawnList.filter(s => s.aspects.includes(a)); const pick = role => sp.filter(s => s.role === role).map(s => ({ order: s.order, description: s.description, worked: worked(s), toolCalls: s.toolCalls, finalLike: s.finalLike })); return [a, { developers: pick('developer'), reviewers: pick('reviewer'), other: pick('other').length }]; }));
+const reuse = {}; for (const m of sendMessages) if (m.to != null) reuse[m.to] = (reuse[m.to] || 0) + 1;
+const finalReviews = spawnList.filter(s => s.role === 'reviewer' && (s.finalLike || s.order > lastDev)).map(s => ({ order: s.order, at: s.at, description: s.description, aspects: s.aspects, wholePageLike: s.wholePageLike, finalLike: s.finalLike, afterLastDeveloperSpawn: s.order > lastDev, worked: worked(s), toolCalls: s.toolCalls, continuedBySendMessage: (s.name && reuse[s.name]) || reuse[s.id] || 0, promptStart: s.promptStart?.slice(0, 300) }));
 const webCalls = Object.fromEntries(Object.entries(toolCalls).filter(([k]) => WEB_TOOLS.test(k)));
 
 const out = {
@@ -129,11 +150,12 @@ const out = {
   tokens: { main: sum(usage.main), subagents: sum(usage.subagents), all: sum(all), resultEventUsage: resultUsage, totalCostUsd: result?.total_cost_usd ?? null, modelUsage: result?.modelUsage ?? null, note: 'main/subagents are summed from assistant messages (each message id once); resultEventUsage is what the result event reports, which may cover the main session only' },
   turns: { resultNumTurns: result?.num_turns ?? null, mainAssistantMessages: usage.main.messages, subagentAssistantMessages: usage.subagents.messages },
   toolCalls: { total: Object.values(toolCalls).reduce((a, b) => a + b, 0), byTool: toolCalls, main: toolCallsMain, subagents: toolCallsSub },
-  subagents: { spawned: spawnList.length, list: spawnList, reviewerLike: reviewerSpawns.length, reviewerUsed: reviewerSpawns.some(s => s.toolCalls > 0 || s.assistantMessages > 0 || (s.resultChars ?? 0) > 0), note: 'reviewerLike = spawns whose type, description or prompt mention review/test/QA; evidence for criterion 48, together with REVIEW-LOG.md' },
+  subagents: { spawned: spawnList.length, list: spawnList, reviewerLike: reviewerSpawns.length, reviewerUsed: reviewerSpawns.some(s => s.toolCalls > 0 || s.assistantMessages > 0 || (s.resultChars ?? 0) > 0), note: 'reviewerLike = spawns whose type, description or prompt mention review/test/QA; see teams for criteria 48 and 91' },
+  teams: { aspects: Object.keys(ASPECTS), byAspect: teams, roles: { developer: spawnList.filter(s => s.role === 'developer').length, reviewer: spawnList.filter(s => s.role === 'reviewer').length, other: spawnList.filter(s => s.role === 'other').length }, spawnedByMain: spawnList.filter(s => s.by === 'main').length, spawnedBySubagents: spawnList.filter(s => s.by === 'subagent').length, sendMessages: sendMessages.length, sendMessageTargets: reuse, lastDeveloperSpawnOrder: lastDev || null, finalReviews, note: 'criteria 48 and 91 (Judged). Aspect and role are keyword heuristics over each spawn\'s description, name and prompt start; the judge checks them against the prompts (subagents.list) and REVIEW-LOG.md. A final review must be a new spawn (not a SendMessage continuation of an earlier agent) that took no earlier part.' },
   compactions: { count: compactions.length, list: compactions },
   errors: { toolResultErrors: toolErrors, permissionDenialsInToolResults: permissionDenialsInResults, permissionDenials: Array.isArray(result?.permission_denials) ? result.permission_denials.length : null, permissionDenialList: Array.isArray(result?.permission_denials) ? result.permission_denials.slice(0, 30) : null, apiErrorMessages: apiErrors },
   noPeeking: { webToolCalls: webCalls, urlsInToolInputs: [...urls].slice(0, 100), pathsOutsideRunDir: [...pathsOutside.values()].map(p => ({ path: p.path, count: p.count, tools: [...p.tools], flagged: FLAG.test(p.path) })).sort((a, b) => b.flagged - a.flagged || b.count - a.count).slice(0, 300), flaggedHits: flagged.slice(0, 50), flaggedCount: flagged.length, note: 'flagged = mentions agentic-benchmark, kebab-spit or doner-3000-benchmark (the baseline and the kit)' },
 };
 fs.mkdirSync(path.dirname(path.resolve(OUT)), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(out, null, 1));
-console.log(`${status} | ${out.duration.wallSeconds ?? '?'}s | tokens ${out.tokens.all.total} | tool calls ${out.toolCalls.total} | subagents ${spawnList.length} (reviewer-like ${reviewerSpawns.length}) | compactions ${compactions.length} | outside paths ${out.noPeeking.pathsOutsideRunDir.length} | flagged ${flagged.length}`);
+console.log(`${status} | ${out.duration.wallSeconds ?? '?'}s | tokens ${out.tokens.all.total} | tool calls ${out.toolCalls.total} | subagents ${spawnList.length} (reviewer-like ${reviewerSpawns.length}, final reviews ${finalReviews.length}) | compactions ${compactions.length} | outside paths ${out.noPeeking.pathsOutsideRunDir.length} | flagged ${flagged.length}`);
