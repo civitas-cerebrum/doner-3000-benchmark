@@ -96,7 +96,7 @@ button.primary:hover{background:linear-gradient(180deg,#ffab69,#f57b2c)}
 .tog:has(input:disabled){opacity:.5;cursor:not-allowed}
 input[type=range]:disabled{opacity:.5;cursor:not-allowed}
 .foot{margin-top:auto;color:var(--mute);font-size:12px}
-#menu{display:contents}#menuBtn,#menuX,#d3strip{display:none}
+#menu{display:contents}#menuBtn,#menuX,#d3strip,#d3kQuickL{display:none}
 /* phone: the scene fills the screen with a big Slice button at the bottom; everything else sits in a sheet behind
    the burger. The sheet is the desktop side panel itself, moved by these rules (same elements, ids and locks). */
 @media (max-width:820px){
@@ -117,13 +117,19 @@ input[type=range]:disabled{opacity:.5;cursor:not-allowed}
   #app.menu-open #hud .chip{display:block;flex:1 1 22%}#app.menu-open #hud .chip small{white-space:normal}
   #app.menu-open #menuX{display:block;position:fixed;z-index:12;top:calc(68px + env(safe-area-inset-top));right:10px;width:38px;height:34px;padding:0;font-size:20px;line-height:1}
   #slice{position:fixed;visibility:visible;z-index:15;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(64vw,280px);height:62px;border-radius:31px;font-size:20px;box-shadow:0 6px 22px rgba(0,0,0,.5)}
-  #slice:active{transform:translateX(-50%) scale(.97)}
+  #slice{left:calc(12px + env(safe-area-inset-left));right:calc(140px + env(safe-area-inset-right));width:auto;transform:none}
+  #slice:active{transform:scale(.97)}#slice.d3on{opacity:.45}
+  /* a quick Döner 3000 switch beside Slice: a second control for the same state as #d3k */
+  #d3kQuickL{display:flex;position:absolute;z-index:15;right:calc(12px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:120px;height:62px;padding:6px 10px;gap:8px;flex-direction:column;align-items:center;justify-content:center;border-radius:16px;background:rgba(36,26,20,.92);font-size:12px;font-weight:650;line-height:1.1}#d3kQuickL>span{font-size:12px}
   #d3strip{display:block;position:absolute;z-index:3;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));text-align:center;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(24,19,16,.86);border:1px solid #6b4024;border-radius:999px;padding:6px 12px;pointer-events:none}
   #d3strip[hidden]{display:none}
   #toast{bottom:calc(122px + env(safe-area-inset-bottom));font-size:13px}
   #hint{display:none}
-  #hype{top:calc(58px + env(safe-area-inset-top));right:10px;max-width:70%}#hype b{font-size:22px}#hype small{font-size:12px}
-  #reviews{left:10px;right:10px;bottom:calc(122px + env(safe-area-inset-bottom));width:auto}.rv{padding:6px 9px;font-size:11.5px}
+  #hype{top:calc(168px + env(safe-area-inset-top));right:10px;max-width:62%}#hype b{font-size:22px}#hype small{font-size:12px}
+  /* one compact card under the top bar, top left, shrink-wrapped to its comment: name and stars on one line */
+  #reviews{left:calc(8px + env(safe-area-inset-left));right:auto;top:calc(58px + env(safe-area-inset-top));bottom:auto;width:auto;max-width:70%;align-items:flex-start}
+  .rv{width:fit-content;max-width:100%;padding:5px 9px;font-size:11.5px;display:grid;grid-template-columns:auto auto;justify-content:start;column-gap:7px;align-items:baseline}
+  .rv header{display:contents}.rv .av,.rv header small{display:none}.rv .st{font-size:11px}.rv p{grid-column:1/-1}
   #reviews .rv:not(:last-child){display:none}
   #result{position:absolute;left:0;right:0;width:auto;top:calc(56px + env(safe-area-inset-top));bottom:calc(86px + env(safe-area-inset-bottom));max-height:none;border-radius:16px;padding:14px 16px}#result .rs b{font-size:30px}
 }
@@ -136,6 +142,7 @@ input[type=range]:disabled{opacity:.5;cursor:not-allowed}
     <button id="menuBtn" aria-expanded="false" aria-controls="menu" aria-label="Settings">☰</button>
     <button id="menuX" aria-label="Close settings">×</button>
     <div id="d3strip" hidden></div>
+    <label class="tog d3k" id="d3kQuickL"><span>Döner 3000</span><input id="d3kQuick" type="checkbox" aria-label="Döner 3000"><i class="sw"></i></label>
     <div id="hud">
       <div class="chip core" id="rpmChip"><small>Spin</small><b id="hRpm">0.0</b><i>RPM</i></div>
       <div class="chip core" id="heatChip"><small>Heat</small><b id="hHeat">0</b><i id="hHeatMax">/ 10</i></div>
@@ -1226,13 +1233,20 @@ function scene(PA,PB,VP,eye,hcol,elem,kp){
   if(PB.u.uCap)gl.uniform1f(PB.u.uCap,0);
   gl.disableVertexAttribArray(2);
 }
-function render(){
+const PHONE=matchMedia('(max-width:820px)'),FREE={top:0,bot:0,h:0};
+function freeBand(){const h=canvas.clientHeight,t=$('hud').getBoundingClientRect(),sl=$('slice').getBoundingClientRect(),c=canvas.getBoundingClientRect();
+  FREE.top=t.bottom-c.top;FREE.bot=sl.top>c.top?sl.top-c.top:h;FREE.h=h;}
+addEventListener('resize',freeBand);PHONE.addEventListener('change',freeBand);
+function render(){if(!FREE.h)freeBand();
   const dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.round(canvas.clientWidth*dpr)),h=Math.max(1,Math.round(canvas.clientHeight*dpr));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
-  const asp=w/h,fov=38*Math.PI/180,dist=Math.min(7.4,cam.dist*Math.max(1,.98/asp));   // the eye stays inside the backdrop (r 8.6)
-  const tgt=[-.12,1.0,.1],cp=Math.cos(cam.pitch);
+  const asp=w/h,fov=38*Math.PI/180,dist=Math.min(7.4,cam.dist*Math.max(1,(PHONE.matches?.62:.98)/asp));   // a phone crops the machine's sides, not the cone   // the eye stays inside the backdrop (r 8.6)
+  // phone: orbit the spit's own axis at the cone's middle height, so the döner sits on the screen's centre line
+  const ph=PHONE.matches,tgt=ph?[0,1.05,0]:[-.12,1.0,.1],cp=Math.cos(cam.pitch);
   const eye=[tgt[0]+dist*cp*Math.sin(cam.yaw),tgt[1]+dist*Math.sin(cam.pitch),tgt[2]+dist*cp*Math.cos(cam.yaw)];
   const V=lookAt(eye,tgt),VP=mul4(persp(fov,asp,.1,60),V);
+  // ...and the target is drawn at the middle of the free band between the top bar and the Slice button
+  if(ph&&FREE.h){const dy=1-(FREE.top+FREE.bot)/FREE.h;for(let c=0;c<4;c++)VP[c*4+1]+=dy*VP[c*4+3];}
   const hh=heatAct,flick=1+.012*Math.sin(simT*5.1);
   const hcol=[1.0*hh*1.8*flick,.33*hh*1.8*flick,.08*hh*1.8*flick];
   const elem=[2.0*sstep(0,.6,hh)*(.3+.7*hh)*flick,.55*Math.pow(hh,2.5)*flick,.06*Math.pow(hh,5)];
@@ -1425,8 +1439,11 @@ $('level').addEventListener('change',e=>{const was=RUN.level;RUN.level=+e.target
   if(ui.rpm>rpmCap())setSpin(rpmCap());if(ui.heat>heatCap())setHeat(heatCap());if(was>10&&RUN.level<=10){hot('rpm','hRpm','over',false);hot('heat','hHeat','hot',false);}
   lockSpin();resetAll();});
 $('auto').addEventListener('change',e=>{if(D3.on||!levelAuto(RUN.level)){e.target.checked=ui.auto;return;}ui.auto=e.target.checked;started=false;});
+// the phone's quick switch drives the same control (one state: #d3k), and mirrors it back
+$('d3kQuick').addEventListener('change',e=>{const d=$('d3k');if(d.disabled){e.target.checked=d.checked;return;}d.checked=e.target.checked;d.dispatchEvent(new Event('change'));});
+function syncQuick(){const q=$('d3kQuick'),d=$('d3k');q.checked=d.checked;q.disabled=d.disabled;q.setAttribute('aria-pressed',String(d.checked));$('slice').classList.toggle('d3on',D3.on);}
 $('d3k').addEventListener('change',e=>{D3.on=e.target.checked;Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,mt:0,info:'',Pl:null,done:0});LAT.N=0;
-  for(const id of ['heat','thk','auto'])$(id).disabled=D3.on;lockSpin();$('d3strip').hidden=!D3.on;$('d3strip').textContent=D3.on?D3.info||'Döner 3000':'';
+  for(const id of ['heat','thk','auto'])$(id).disabled=D3.on;lockSpin();syncQuick();$('d3strip').hidden=!D3.on;$('d3strip').textContent=D3.on?D3.info||'Döner 3000':'';
   // switched off mid-run: hand over to plain auto-slice, which holds the heat where it cannot burn
   if(!D3.on){$('d3kInfo').textContent='Runs spin, heat and carving for perfect slices';
     if(!finished){if(levelAuto(RUN.level)){ui.auto=true;$('auto').checked=true;started=false;}if(RUN.level>0)setSpin(levelRpm(RUN.level));else if(ui.rpm<4)ctl.rpm(10);if(levelHeat(RUN.level)!==null)setHeat(levelHeat(RUN.level));else if(ui.heat<3)ctl.heat(5);}}});
