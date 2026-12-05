@@ -201,7 +201,7 @@ input[type=range]:disabled{opacity:.5;cursor:not-allowed}
       <button id="pause">Pause</button>
       <button id="reset">Reset</button>
     </div>
-    <p class="foot">The side facing the burner browns first. A cut more than 4 mm deeper than the meat around it browns slower, about 9 % per further mm (a 10 mm deep band at about two thirds of the pace), shadowed by its own rim; protruding edges brown faster. Fresh meat under a slice is rawer, so thick slices need more time. Customer satisfaction = slices served × success rate × 10 × speed multiplier − 1 point per second. A slice's success follows its mean doneness (the Last slice readout): 95–99 % as shown is full success, less below or above, negative when raw or burnt. Then 1.5 × the share of the slice under 80 % (pale core) or over 115 % (burnt crust) comes off, so a thin slice (up to 6 mm) can reach full success, an 8 mm one about 86 %, a 15 mm one about 22 %.</p>
+    <p class="foot">The side facing the burner browns first. Meat that sits below the meat around it is shadowed by the rim and browns slower: the valleys between ridges 5 mm deep at about three quarters of the ridges' pace, 10 mm deep at about half; a wide recess more than 4.5 mm deep about 9 % slower per further mm. Protruding edges brown faster. Meat charred past 120 % smokes: grey smoke rises from the charred patches themselves, wherever they are, thicker the more of it is charred and the further past 120 %, light grey from meat just past 120 % and near black from the most burnt, and it clears a couple of seconds after the char is carved off. The knife is a straight blade: each cut lies one slice thickness inside a straight line fitted to the meat it meets, and takes everything beyond it, so a ridge or band that sticks out comes off whole (that slice is thicker there), and nothing below it. Fresh meat under a slice is rawer, so thick slices need more time. Customer satisfaction = slices served × success rate × 10 × speed multiplier − 1 point per second. A slice's success follows its mean doneness (the Last slice readout): 95–99 % as shown is full success, less below or above, negative when raw or burnt. Then 1.5 × the share of the slice under 80 % (pale core) or over 115 % (burnt crust) comes off, so a thin slice (up to 6 mm) can reach full success, an 8 mm one about 86 %, a 15 mm one about 22 %.</p>
   </aside>
   </div>
 </div>
@@ -416,9 +416,10 @@ const DFS=PREC+`uniform vec3 uCam;varying vec3 vW;void main(){`+DEPTH+`}`;
 const DFS0=EXT+PREC+`uniform vec3 uCam;uniform float uMat;uniform vec2 uPar;varying vec3 vW,vObj,vNo;`+HOLES+`
 void main(){if(uMat>8.5&&uMat<9.5&&abs(vNo.y)>.9&&openHole(holeR(vObj.xz*uPar,uPar)))discard;`+DEPTH+`}`;
 // volumetric pass: march each view ray through the air up to the scene depth, accumulating burner light
-// scattered by a thin haze and by the steam rising off the meat. The meat shadows the burner.
+// scattered by a thin haze and by the steam rising off the meat, and darkened by the smoke rising from charred meat
+// (uSmk: the smoke's density and darkness per height band and side of the meat, see smokeMap). The meat shadows the burner.
 const VVS=`attribute vec3 aPos;void main(){gl_Position=vec4(aPos.xy,0.,1.);}`;
-const VFS=PREC+`uniform sampler2D uDepth;uniform vec2 uRes,uTan;uniform vec3 uCam,uR,uU,uF,uHeatCol;uniform float uT,uSteam;uniform vec4 uBurn,uMeat;`+NOISE+`
+const VFS=PREC+`uniform sampler2D uDepth;uniform vec2 uRes,uTan;uniform vec3 uCam,uR,uU,uF,uHeatCol;uniform float uT,uSteam,uSmoke,uRot;uniform vec4 uBurn,uMeat;uniform sampler2D uSmk;`+NOISE+`
 float meatR(float y){float k=(y-uMeat.z)/(uMeat.w-uMeat.z);return (k<0.||k>1.)?0.:mix(uMeat.x,uMeat.y,k);}
 void main(){
   vec2 uv=gl_FragCoord.xy/uRes;
@@ -436,7 +437,15 @@ void main(){
     float env=p.y<uMeat.z?0.:(top>0.?exp(-rr*rr/(Rp*Rp))*exp(-top*.9):exp(-max(rr-R,0.)*8.)*mix(.25,1.,(p.y-uMeat.z)/(uMeat.w-uMeat.z)));
     vec3 q=p;q.xz+=.07*vec2(sin(p.y*3.1+uT*.7),cos(p.y*2.7-uT*.6));
     float n=noise(vec3(q.x*3.2,q.y*2.3-uT*.95,q.z*3.2))*.65+noise(q*7.5-vec3(0.,uT*1.7,0.))*.35;
-    float steam=env*smoothstep(.38,.8,n)*uSteam*1.6;
+    float steam=env*smoothstep(.38,.8,n)*uSteam*1.6,smk=0.,dk=0.;
+    if(uSmoke>.002&&p.y>uMeat.z){   // smoke at a point rose from the charred cells below it on its side of the spit
+      // (only those: a stopped spit charred on the burner side smokes from that side), thinning as it rises; above
+      // the meat it keeps rising from the side it came up
+      float u=(atan(p.z,p.x)-uRot)/6.2831853,H=uMeat.w-uMeat.z,yb=min((p.y-uMeat.z)/H,1.);
+      vec4 s0=texture2D(uSmk,vec2(u,clamp(yb-.04,0.,1.))),s1=texture2D(uSmk,vec2(u,clamp(yb-.18,0.,1.))),s2=texture2D(uSmk,vec2(u,clamp(yb-.38,0.,1.)));
+      float c=max(s0.r,max(.75*s1.r,.5*s2.r));dk=clamp((s0.a+.75*s1.a+.5*s2.a)/max(s0.r+.75*s1.r+.5*s2.r,1e-3),0.,1.);   // its source's darkness
+      float envS=top>0.?exp(-max(rr-uMeat.y,0.)*3.)*exp(-top*.8):exp(-max(rr-R,0.)*4.5);
+      smk=envS*c*smoothstep(.25,.7,noise(vec3(q.x*2.1,q.y*1.5-uT*.55,q.z*2.1)))*2.;}
     float d=dot(p.xz,hd);
     vec2 bx=hd*uBurn.z+ht*clamp(dot(p.xz,ht),-uBurn.w,uBurn.w);
     vec3 b=vec3(bx.x,clamp(p.y,.35,1.9),bx.y),lv=b-p;
@@ -444,8 +453,8 @@ void main(){
     vec2 a=p.xz,ba=b.xz-p.xz;float h=clamp(dot(-a,ba)/max(dot(ba,ba),1e-4),0.,1.);
     float Rs=meatR(mix(p.y,b.y,h)),sh=Rs>0.?smoothstep(Rs*.9,Rs*1.15,length(a+ba*h)):1.;
     vec3 L=uHeatCol*cosE*sh/(.18+l2*2.2);
-    acc+=tr*(L*(.028+steam)*1.1+vec3(.42,.47,.54)*steam*.55)*dt;
-    tr*=exp(-steam*dt*2.2);
+    acc+=tr*(L*(.028+steam+smk*.2*(1.-dk))*1.1+vec3(.42,.47,.54)*steam*.55+mix(vec3(.34,.32,.3),vec3(.035,.03,.025),dk)*smk*.6)*dt;
+    tr*=exp(-(steam*2.2+smk*(2.+1.5*dk))*dt);
   }
   gl_FragColor=vec4(acc,tr);
 }`;
@@ -559,22 +568,30 @@ const capRb=b=>RMIN+b*(RCAP-RMIN)/CK;
 // Ridge effect: a cell on a convex edge between two cut faces takes heat through both faces, so it cooks faster than
 // a cell on a flat face (it also sits further out, closer to the burner, through the gap law). rt = jit * (1 + 0.8 e),
 // e = how sharp the edge is, from the angular second difference of the radius (a round cone or a flat face give ~0).
-// Shadowing: a cell that sits well below the meat around it (rel = r - the mean radius of the cells within 12 rings,
-// about 50 mm, and 30 angular cells, about 60 mm, each way; the window shrinks symmetrically at the cone's ends) is
-// hidden from the panel by its own rim and browns slower:
-//   rt *= max(0.3, 1 + KREL (rel + REL_DEAD)) for rel < -REL_DEAD, KREL = 22 per unit (about 9 % per mm), REL_DEAD = 4 mm
-// The fresh cone's own bumps (under 4 mm) and a smooth or flat surface are untouched (factor exactly 1). Measured
-// browning against the neighbours, gap law included: a full-circle band 12 mm tall 0.92 / 0.65 / 0.39 at 5 / 10 / 15 mm
-// deep, a face-wide recess 40 mm wide 0.84 / 0.78 / 0.38.
-const KREL=22,REL_DEAD=4*MM,REL_J=12,REL_I=30,relA=new Float32Array((NH+1)*NS);
+// Shadowing: a cell that sits below the meat around it is hidden from the panel by the rim around it and browns slower.
+// Two depths, and the stronger factor wins:
+//  - wide, rel = r - the mean radius within 12 rings (about 50 mm) and 30 angular cells (about 60 mm) each way (the
+//    window shrinks symmetrically at the cone's ends): face-wide recesses and bands.
+//      f = max(0.3, 1 + KREL (rel + 4.5 mm)) below -4.5 mm, KREL = 22 per unit (about 9 % per further mm)
+//  - narrow, reN = r - the chord between the cells d to either side, around the spit (d up to 10 cells, about 20 mm:
+//    flutes and valleys between ridges) and along it (up to 4 rings, about 16 mm: band edges and steps); a circle, a
+//    flat face and a straight taper lie on or outside those chords, so they give 0.
+//      f = 1 - 0.33 (1 - e^(-x / 1.4 mm)), x = -reN - 2 mm: a valley gets up to a third slower, most of it by 4 mm
+// The dead zones sit just above the fresh cone's own bumps (over 20 fresh cones: wide down to -4.1 mm, narrow to -1.8 mm): a fresh,
+// smooth or flat surface is exactly 1.
+// MEASURED_SHADOW
+const KREL=22,REL_DEAD=4.5*MM,KN_A=.33,KN_L=1.4*MM,REL_NDEAD=2*MM,REL_J=12,REL_I=30,REL_NI=10,REL_NJ=4,relA=new Float32Array((NH+1)*NS),CHC=Float32Array.from({length:REL_NI+1},(_,d)=>Math.cos(d/NS*TAU));
 function ridges(){
   // box mean of the radius, angular pass (wrapping) then ring pass (clamped to the meat's rings)
   for(let j=1;j<NH;j++){const o=j*NS;let s=0;for(let d=-REL_I;d<=REL_I;d++)s+=rad[o+(d+NS)%NS];
     for(let i=0;i<NS;i++){relA[o+i]=s/(2*REL_I+1);s+=rad[o+(i+REL_I+1)%NS]-rad[o+(i-REL_I+NS)%NS];}}
-  for(let j=1;j<NH;j++){const o=j*NS,hj=Math.min(REL_J,j-1,NH-1-j),j0=j-hj,j1=j+hj,nj=j1-j0+1;   // symmetric, shrinking at the ends: a straight taper is exactly 1
-    for(let i=0;i<NS;i++){const k=o+i;let m=0;for(let q=j0;q<=j1;q++)m+=relA[q*NS+i];m/=nj;
-      const cv=rad[k]-.5*(rad[o+(i+1)%NS]+rad[o+(i+NS-1)%NS]),rel=rad[k]-m;
-      rt[k]=jit[k]*(1+.8*clamp((cv-.0008)/.004,0,1))*(rel<-REL_DEAD?Math.max(.3,1+KREL*(rel+REL_DEAD)):1);}}
+  for(let j=1;j<NH;j++){const o=j*NS,hj=Math.min(REL_J,j-1,NH-1-j),j0=j-hj,j1=j+hj,nj=j1-j0+1,qn=Math.min(REL_NJ,j-1,NH-1-j);   // symmetric, shrinking at the ends: a straight taper is exactly 1
+    for(let i=0;i<NS;i++){const k=o+i,r=rad[k];let m=0;for(let q=j0;q<=j1;q++)m+=relA[q*NS+i];m/=nj;
+      const rel=r-m;let reN=0;
+      if(r>RMIN+1e-4){for(let d=1;d<=REL_NI;d++)reN=Math.min(reN,r-.5*(rad[o+(i+d)%NS]+rad[o+(i-d+NS)%NS])*CHC[d]);
+        for(let q=1;q<=qn;q++)reN=Math.min(reN,r-.5*(rad[k+q*NS]+rad[k-q*NS]));}
+      const cv=r-.5*(rad[o+(i+1)%NS]+rad[o+(i+NS-1)%NS]);
+      rt[k]=jit[k]*(1+.8*clamp((cv-.0008)/.004,0,1))*Math.min(rel<-REL_DEAD?Math.max(.3,1+KREL*(rel+REL_DEAD)):1,reN<-REL_NDEAD?1-KN_A*(1-Math.exp((reN+REL_NDEAD)/KN_L)):1);}}
   for(const j of [0,NH])for(let i=0;i<NS;i++)rt[j*NS+i]=jit[j*NS+i];}
 // Beef served: the mass the blade has taken. A cell spans 2pi/NS of a ring DY high, so taking it from radius r0 to r1
 // removes (r0^2 - r1^2)/2 * 2pi/NS * DY of volume (only meat outside the rod counts, as in volume()); one scene unit is
@@ -622,7 +639,7 @@ const RUN={level:0,auto:false,d3:false};
 // Döner 3000's customer satisfaction on a full run of this build, per level (0: free play at 10 RPM); a level's board
 // shows it until Döner 3000 has finished a run at that level here
 // (measured on full runs of this build, unattended, warped clock)
-const D3_BASELINE=[4382,1850,2903,4037,5292,6879,8771,11093,14196,17947,22929,43868];
+const D3_BASELINE=[4889,2123,2790,4412,5673,7316,9778,12608,16034,20236,26242,47771];
 // the board: player runs per level (top 10) and Döner 3000's last finished run, under one key. Storage can be blocked
 // (file:// pages, private mode): then this session's runs are kept in memory only
 const STORE_KEY='doner3000.v1';let store=null;
@@ -637,8 +654,9 @@ const sliceSuccess=(V,u,o)=>clamp(quality(V)-1.5*(u+o),-1,1);
 function slabSuccess(d,thk){let V=0,u=0,o=0;for(let k=0;k<16;k++){const x=d*Math.exp(-(k+.5)/16*thk/PEN);V+=x/16;if(x<.8)u+=1/16;else if(x>1.15)o+=1/16;}return sliceSuccess(V,u,o);}
 /* Test hooks on window, one unit per field. Doneness is a percentage everywhere (97, not 0.97), like the readouts.
    __slices[]   one record per stroke: doneness % (the volumetric mean, the "Last slice" readout), success -1..1,
-                fraction 0..1 (the stroke's share of a full-height slice), multiplier (x1..x15), points
-                (= 10 x success x fraction x multiplier), thicknessTop / thicknessBottom mm, grams g,
+                fraction 0..1 (the share of the meat's rings the blade really took meat from), multiplier (x1..x15),
+                points (= 10 x success x fraction x multiplier), thicknessTop / thicknessBottom mm (the mean depth the
+                blade took over the highest / lowest 15 % of the rings it cut), thicknessMin / thicknessMax mm, grams g,
                 under / over 0..1 (share of the slice's meat under 80 % / over 115 % done)
    __reviews[]  {stars 1..5, text, doneness %, slice (slices served when it was written), name}
    __reactions[] Insane callouts: {text, cutScore 0..100, streak (consecutive hits), slice}
@@ -652,6 +670,8 @@ const crispMemo={};function crispFor(thk){const key=Math.round(thk/MM*10);if(cri
   let best=-9,lo=.97,hi=.97;for(let d=.9;d<=1.3;d+=.0025){const a=slabSuccess(d,thk);if(a>best+1e-6){best=a;lo=hi=d;}else if(a>best-1e-6)hi=d;}
   const bd=(lo+hi)/2;   // the middle of the best plateau
   return crispMemo[key]=bd;}
+// the slab's mean doneness when its surface is at the aim (97 % up to 6 mm, lower for thick slabs with a crust)
+function crispV(thk){const d=crispFor(thk);let V=0;for(let k=0;k<16;k++)V+=d*Math.exp(-(k+.5)/16*thk/PEN)/16;return V;}
 let vol0=1,rot=0,omega=0,heatAct=0,finished=false,scrape=0,paused=false;
 let slice=null,sinceSlice=9,knifeR=0.5,pieces=[],avgDone=0,meatLeft=1,statT=0,hudT=0;
 const ui={rpm:4,heat:7,thk:8,auto:false,snd:false};
@@ -671,7 +691,7 @@ function initMeat(){meatDirty=true;
   capT.fill(0);capB.fill(0);ridges();vol0=volume();
 }
 function resetAll(){wake();grams=0;SLICES.length=0;autoTemper=1;plan=null;if(!Number.isFinite(heatAct))heatAct=0;if(!Number.isFinite(omega))omega=0;Object.assign(HY,{streak:0,best:0,count:0,last:''});HY.list.length=0;lastCut=null;$('hype').innerHTML='';RV.list.length=0;RV.next=4;RV.lastText='';$('reviews').innerHTML='';if(RUN.level>0||D3.on)omega=d3Rpm()*TAU/60;   // a level starts at its speed
-  Object.assign(SC,{bandN:0,pts:0,sum:0,n:0,m:0,band:0,burnt:0,raw:0,el:0,shown:false});RUN.auto=ui.auto&&!D3.on;RUN.d3=D3.on;hideBoard();BOARD.final=false;Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,mt:0,info:'',shown:null,shownT:null,eta5:null,Pl:null,done:0});LAT.N=0;initMeat();pieces=[];hf.fill(0);started=false;plan=null;lastCrisp=-1;roundLeft=0;finished=false;scrape=0;slice=null;sinceSlice=9;meatLeft=1;avgDone=0;untoast();$('slice').disabled=D3.on;refreshHud(true);}
+  Object.assign(SC,{bandN:0,pts:0,sum:0,n:0,m:0,band:0,burnt:0,raw:0,el:0,shown:false});RUN.auto=ui.auto&&!D3.on;RUN.d3=D3.on;hideBoard();BOARD.final=false;Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,idle:0,mt:0,info:'',shown:null,shownT:null,eta5:null,Pl:null,done:0});LAT.N=0;initMeat();pieces=[];hf.fill(0);started=false;plan=null;lastCrisp=-1;roundLeft=0;finished=false;scrape=0;slice=null;sinceSlice=9;meatLeft=1;avgDone=0;untoast();$('slice').disabled=D3.on;refreshHud(true);}
 
 /* ---------- slicing ---------- */
 // The blade is a straight edge of finite length and height, drawn down one straight line a slice thickness
@@ -703,15 +723,15 @@ let CRISP=.965;   // the surface target: crispFor(the user's thickness), set eve
 // with c = max(cos(th - HA), 0) across a gap g = BURN_D - r c. It receives the facing term c^1.5, times the falloff of
 // the panel S(g) = (1 + (g/LP)^2)^-1.5, LP = 0.25 (flat close to the panel, falling like the irradiance of a compact
 // source further out: the 15 cm of extra gap at the narrow bottom of a fresh cone cut its rate by ~40 %), times a mild
-// loss near the panel's top and bottom edges, times 0.9 + 0.2 h (h: 0 at the foot of the cone, 1 at its top) for the
+// loss near the panel's top and bottom edges, times 0.95 + 0.1 h (h: 0 at the foot of the cone, 1 at its top) for the
 // hot air rising along the panel, which bathes the upper part a little more (the panel itself glows evenly, so the
-// convective share stays small: the top gets 1.22x the foot): together E(y). rt = jit times the ridge factor:
+// convective share stays small: the top gets 1.1x the foot, so a top carved clearly narrower falls behind): together E(y). rt = jit times the ridge factor:
 //   d' = 0.34 H^1.3 KR c^1.5 S(g) E(y) rt (1 - d/1.4)
 // KR makes a fresh cone (r ~ 0.33) cook at the old pace. Over a turn c^1.5 S(g) averages to M(r) (table MT), so the
 // turn-averaged rate constant of ring j is  k_j = 0.34 H^1.3 KR M(r_j) E(y_j) / 1.4.  A thick section near the burner
 // cooks faster than a thin one further away: on the tapered cone the wide top browns before the thin bottom.
 const LP=.25,iLP2=1/(LP*LP),EY=new Float32Array(NH+1),MT=new Float32Array(102);
-for(let j=0;j<=NH;j++){const y=ringY(j);EY[j]=(.85+.15*sstep(.25,.45,y)*sstep(2.05,1.85,y))*(.9+.2*j/NH);}
+for(let j=0;j<=NH;j++){const y=ringY(j);EY[j]=(.85+.15*sstep(.25,.45,y)*sstep(2.05,1.85,y))*(.95+.1*j/NH);}
 for(let i=0;i<=101;i++){const r=i*.005;let m=0;
   for(let a=0;a<720;a++){const c=Math.cos(a/720*TAU);if(c>0){const g=BURN_D-r*c;const q=1+g*g*iLP2;m+=c*Math.sqrt(c)/(q*Math.sqrt(q));}}MT[i]=m/720;}
 const Mr=r=>{const x=clamp(r/.005,0,100.999),i=Math.floor(x);return lerp(MT[i],MT[i+1],x-i);};
@@ -734,22 +754,17 @@ function autoPlan(thk,h=heatAct,T=CRISP){
   return {N,k,tCook,tau:tCook/N,lattice:TAU/N,ct:clamp(tCook/N-AP-RET-.05,.2,CUT)};
 }
 // state of the face a stroke started now would cut: how much of it has a slice left, and its mean doneness
-// The cut a stroke started at spit angle r0 makes: the blade runs down one straight line, a least-squares fit of the
-// surface that will be under it at each height (the spit keeps turning during the stroke), less a depth that is
-// itself a straight line in y. The depth follows the cooking rate: a ring that cooks faster (thick, near the burner) is
-// cut deeper, so the whole new face needs the same time to come back to T. With n(s) = ln((1.4 - T e^(-s/PEN))/(1.4 - T))
-// the need of a cut s deep, ring j wants n_j = n(thk) k_j / k (k_j its rate, k the mean the plan uses), that is
-// s_j = -PEN ln((1.4 - (1.4 - T) e^(n_j)) / T); the line is fitted to those, weighted by radius.
-function cutLine(thk,ct,T,r0=rot){let sy=0,sr=0,syy=0,syr=0,n=0,kw=0,kb=0;const fr=new Float32Array(NH),ry=new Float32Array(NH);
-  for(let j=1;j<NH;j++){const y=ringY(j),q=arriveRot(j,ct,r0),r=facingRAt(j,q);fr[j]=r;ry[j]=q;if(r<RMIN+.004)continue;
-    sy+=y;sr+=r;syy+=y*y;syr+=y*r;n++;kb+=r*Mr(r)*EY[j];kw+=r;}
+// The cut a stroke started at spit angle r0 makes: the blade runs down one straight line, fitted (least squares) to the
+// surface that will be under it near the bottom and near the top of the meat (the lowest and highest CUT_END share of
+// its rings; the spit keeps turning during the stroke), moved thk in. So a slice is thk deep at both ends, and meat that
+// bulges out between them (the fresh cone's belly, a ridge) comes off with it, as the rigid blade must take it.
+const CUT_END=.15;
+function cutLine(thk,ct,T,r0=rot){const fr=new Float32Array(NH),ry=new Float32Array(NH),js=[];
+  for(let j=1;j<NH;j++){const q=arriveRot(j,ct,r0),r=facingRAt(j,q);fr[j]=r;ry[j]=q;if(r>=RMIN+.004)js.push(j);}
+  const K=Math.max(2,Math.round(js.length*CUT_END));let sy=0,sr=0,syy=0,syr=0,n=0;
+  js.forEach((j,k)=>{if(k>=K&&k<js.length-K)return;const y=ringY(j),r=fr[j];sy+=y;sr+=r;syy+=y*y;syr+=y*r;n++;});
   const den=n*syy-sy*sy,b=n>2&&den>1e-9?(n*syr-sy*sr)/den:0,a=n?(sr-b*sy)/n:RMIN;
-  const n0=Math.log((1.4-T*Math.exp(-thk/PEN))/(1.4-T)),nx=Math.log(1.4/(1.4-T))-.03;kb=kw?kb/kw:1;
-  let w=0,wy=0,ws=0,wyy=0,wys=0;
-  for(let j=1;j<NH;j++){const r=fr[j];if(r<RMIN+.004)continue;const y=ringY(j),nj=Math.min(nx,n0*Mr(r)*EY[j]/kb);
-    const sj=-PEN*Math.log((1.4-(1.4-T)*Math.exp(nj))/T);w+=r;wy+=r*y;ws+=r*sj;wyy+=r*y*y;wys+=r*y*sj;}
-  const dd=w*wyy-wy*wy,tb=w>0&&dd>1e-12?(w*wys-wy*ws)/dd:0,ta=w?(ws-tb*wy)/w:thk;
-  const p=new Float32Array(NH+1);for(let j=0;j<=NH;j++){const y=ringY(j);p[j]=Math.max(RMIN,a+b*y-Math.max(thk*.3,ta+tb*y));}
+  const p=new Float32Array(NH+1);for(let j=0;j<=NH;j++)p[j]=Math.max(RMIN,a+b*ringY(j)-thk);
   return {p,fr,ry};}
 // state of the face a stroke started at angle r0 would cut: the share of rings with a slice left, and the mean doneness
 // of what it would take, each cell weighted by the depth the cut plane removes from it (as the readout weights)
@@ -766,7 +781,7 @@ function startSlice(manual){
   const thk=ui.thk*MM,T=D3.on?D3.T:CRISP,s=sector(thk,CUT,rot,T);
   if(s.frac<(D3.on?.02:.15)){if(manual)toast(ui.rpm>0?'Nothing to carve on this side yet — let it turn.':'This side is bare — start the spit turning.');return;}
   const ct=manual?CUT:nextCt;spiralRot=0;started=true;
-  const cut=cutLine(thk,ct,T).p;                      // straight blade line, depth by cooking rate (cutLine)
+  const cut=cutLine(thk,ct,T).p;                      // straight blade line, thk inside the meat at both ends (cutLine)
   slice={t:0,ct,thk,manual:!!manual,totD:0,totR:0,lastY:null,p:cut,next:NH-1,rem:0,d:0,wid:0,rings:0};
 }
 // Shavings drop into the tray under the knife; a height field makes them stack into a pile.
@@ -786,16 +801,22 @@ function spawnPiece(y,r,done,thick,width,delay,dep=thick){   // dep: the depth t
     rest:[rnd(-.4,.4),rnd(TAU),rnd(-.4,.4)],sc:[rnd(.17,.27),clamp(thick/SLAB_T,.3,2.4),width*rnd(.85,1.1)],par:[clamp(done,0,1.35),Math.round(Math.exp(-dep/PEN)*100)*100+rnd(50)]});
   if(pieces.length>420)pieces.splice(0,pieces.length-420);
 }
-function bladeCut(s,ky){meatDirty=true;if(s.rpm===undefined)s.rpm=Math.abs(omega)*60/TAU;   // the spit's actual spin as the blade bites
-  const hi=s.lastY===null?ky:s.lastY;s.lastY=ky;                 // everything the blade swept since the last step
-  const j0=Math.max(s.jb||1,Math.ceil((ky-BLADE_H/2-Y0)/DY)),j1=Math.min(s.jt||NH-1,Math.floor((hi+BLADE_H/2-Y0)/DY));
+// The blade is a rigid straight edge at a real position: its plane stands at distance p[j] from the axis along the
+// knife direction KA and spans BLADE_A..BLADE_B across. Its cutting edge passes each ring once on the way down; at that
+// moment (interpolated inside the step, with the spit's actual rotation then) it removes all the meat beyond the plane
+// within its width, however far it sticks out (a ridge turning into the blade is cut), and nothing inside it. The
+// same rule for manual strokes, Auto-slice and Döner 3000.
+function bladeCut(s,ky,dt){meatDirty=true;if(s.rpm===undefined)s.rpm=Math.abs(omega)*60/TAU;   // the spit's actual spin as the blade bites
+  const hi=s.lastY===null?ky:s.lastY;s.lastY=ky;if(!(hi>ky))return;   // the edge went from hi down to ky this step
+  const j0=Math.max(s.jb||1,Math.floor((ky-Y0)/DY)+1),j1=Math.min(s.jt||NH-1,Math.floor((hi-Y0)/DY));
   for(let j=j0;j<=j1;j++){
-    const p=s.p[j];
+    const p=s.p[j],rc=rot-omega*dt*(1-(hi-ringY(j))/(hi-ky));   // the spit's angle as the edge crosses ring j
     for(let i=0;i<NS;i++){let d;
-      if(s.fc){d=wrap(i/NS*TAU-s.fc[j]);if(Math.abs(d)>s.hw)continue;}  // Döner 3000: the face's own sector, on the meat
-      else{d=wrap(i/NS*TAU+rot-KA);if(Math.abs(d)>=REACH)continue;}
+      d=wrap(i/NS*TAU+rc-KA);if(Math.abs(d)>=REACH)continue;
       const tn=p*Math.tan(d);if(tn<BLADE_A||tn>BLADE_B)continue;   // beyond the ends of the blade
       const k=j*NS+i,lim=Math.max(RMIN,p/Math.cos(d)),rem=rad[k]-lim;if(rem<=0)continue;
+      const dn=rem*Math.cos(d);if(dn>s.dep[j])s.dep[j]=dn;   // how far beyond the blade plane this ring stood (anywhere)
+      if(Math.abs(d)<s.dh[j]){s.dh[j]=Math.abs(d);s.deph[j]=dn;}   // and where the blade met it head-on: the slice's depth
       s.rem+=rem;s.nc=(s.nc||0)+1;s.d+=don[k]*rem;s.totR+=rem;s.totD+=don[k]*rem;if(Math.abs(tn)>s.wid)s.wid=Math.abs(tn);
       const m=meatG(rad[k])-meatG(lim);grams+=m;s.vm+=m;if(j<s.jlo)s.jlo=j;if(j>s.jhi)s.jhi=j;
       for(let g=0;g<4;g++){const dl=don[k]*Math.exp(-GLX[g]*rem/PEN),mw=m*GLW[g];   // the slab, depth by depth
@@ -804,12 +825,12 @@ function bladeCut(s,ky){meatDirty=true;if(s.rpm===undefined)s.rpm=Math.abs(omega
   }
 }
 function stepSlice(dt){
-  const s=slice;if(s.vm===undefined){Object.assign(s,{vm:0,vd:0,vu:0,vo:0,vband:0,vburnt:0,vraw:0,jlo:NH,jhi:0});
+  const s=slice;if(s.vm===undefined){Object.assign(s,{vm:0,vd:0,vu:0,vo:0,vband:0,vburnt:0,vraw:0,jlo:NH,jhi:0,dep:new Float32Array(NH+1),deph:new Float32Array(NH+1),dh:new Float32Array(NH+1).fill(9)});
     s.mlo=NH;s.mhi=0;for(let j=1;j<NH;j++)for(let i=0;i<NS;i++)if(rad[j*NS+i]>RMIN+1e-4){s.mlo=Math.min(s.mlo,j);s.mhi=j;break;}}
   s.t+=dt;
   const ky=knifeYAt(s);
   const ce=s.ce===undefined?s.ct:s.ce;
-  if(s.t>AP+(s.cs||0)-.03&&s.t<AP+ce+.03)bladeCut(s,ky);
+  if(s.t>AP+(s.cs||0)-.03&&s.t<AP+ce+.03)bladeCut(s,ky,dt);
   while(s.next>=1&&ringY(s.next)>ky+BLADE_H/2){s.next--;s.rings++;
     if(s.rings>=24||s.next<1){
       if(s.rem>1e-4){
@@ -817,20 +838,25 @@ function stepSlice(dt){
         const j=clamp(Math.round((ky-Y0)/DY),s.jb||1,s.jt||NH-1);spawnPiece(Math.min(ky+BLADE_H/2,ringY(j)+.02),clamp(s.p[j],.05,.6),s.d/s.rem,s.thk,clamp(s.wid,.06,.2),0,s.rem/Math.max(1,s.nc));}
       s.rem=0;s.nc=0;s.d=0;s.wid=0;s.rings=0;}}
   if(s.t>=AP+ce+RET){
-    if(s.vm>0){lastCrisp=s.vd/s.vm;s.vq=s.vm*sliceSuccess(lastCrisp,s.vu/s.vm,s.vo/s.vm);const n=clamp((Math.min(s.jt||NH-1,s.mhi)-Math.max(s.jb||1,s.mlo)+1)/Math.max(1,s.mhi-s.mlo+1),0,1);   // its span over the meat's: a full-height stroke is 1
+    // what the blade really took: the rings it removed meat from (over 0.2 mm beyond its plane) and, per ring, how far
+    // the meat stood beyond the plane. fraction = those rings over the meat's rings; thickness = their min and max
+    // thicknessBottom / Top: the mean depth over the lowest and highest CUT_END of the rings the blade took meat from
+    // (depths where the blade met each ring head-on; a ring counts as cut if it lost meat anywhere)
+    let rc=0,tMin=99,tMax=0,tT=0,tB=0;const cj=[];for(let j=1;j<NH;j++){const t=s.deph[j]/MM;if(s.dep[j]/MM>.2){rc++;cj.push(t);tMin=Math.min(tMin,t);tMax=Math.max(tMax,t);}}
+    if(rc){const K=Math.max(1,Math.round(rc*CUT_END));for(let k=0;k<K;k++){tB+=cj[k]/K;tT+=cj[rc-1-k]/K;}}
+    if(!rc)tMin=tMax=0;
+    if(s.vm>0){lastCrisp=s.vd/s.vm;s.vq=s.vm*sliceSuccess(lastCrisp,s.vu/s.vm,s.vo/s.vm);const n=clamp(rc/Math.max(1,s.mhi-s.mlo+1),0,1);   // a stroke that took meat on every ring is 1
       const pts=10*n*s.vq/s.vm*speedMul(s.rpm);   // the multiplier scales losses too (positive-only: Math.max(0, ...))
-      let tT=s.thk/MM,tB=s.thk/MM;
+      const thkTxt=tMin.toFixed(1)+'–'+tMax.toFixed(1)+' mm';
+      if(D3.on)D3.thkTxt=thkTxt;else $('oThk').textContent=ui.thk+' mm · last cut '+thkTxt;
       if(s.line){const hw=Math.PI/LAT.N;let dv=0;     // Döner 3000 self-check: the face's rings the stroke cut lie on its line
         for(let j=s.jlo;j<=s.jhi;j++){let mx=0;for(let i=0;i<NS;i++){const r=rad[j*NS+i];if(r<=RMIN+1e-4)continue;const d=latDev(i/NS*TAU,j,s.m);if(Math.abs(d)<=hw)mx=Math.max(mx,r*Math.cos(d));}
           const p=Math.max(RMIN,s.line.a+s.line.b*ringY(j));if(mx>RMIN+1e-3&&p>RMIN+1e-3&&mx>p-.5*MM)dv=Math.max(dv,Math.abs(mx-p));}
         D3.devMax=Math.max(D3.devMax||0,dv/MM);window.__d3check={devMax:D3.devMax};
-        // the thickness readout shows what was actually taken: the depth (outer chord before - line) fitted along y
-        let w=0,wy=0,wd=0,wyy=0,wyd=0,ylo=9,yhi=-9;for(let j=s.jlo;j<=s.jhi;j++){const p=s.line.a+s.line.b*ringY(j),dd=s.oc[j]-p;if(!(dd>.2*MM))continue;const y=ringY(j);ylo=Math.min(ylo,y);yhi=Math.max(yhi,y);w++;wy+=y;wd+=dd;wyy+=y*y;wyd+=y*dd;}
-        const den=w*wyy-wy*wy;if(w>8&&den>1e-12){const b=(w*wyd-wy*wd)/den,a=(wd-b*wy)/w;tT=(a+b*yhi)/MM;tB=(a+b*ylo)/MM;   // at the top and bottom of the cut, not extrapolated
-        D3.thkTxt=tT.toFixed(1)+' → '+tB.toFixed(1)+' mm';}}
+      }
       // one record per stroke, for anyone checking the arithmetic: points = 10 x success x fraction x multiplier, and
       // success = q(doneness) - 1.5 (under + over), the rule in the Score comment
-      SLICES.push({doneness:100*lastCrisp,success:s.vq/s.vm,fraction:n,multiplier:speedMul(s.rpm),points:pts,thicknessTop:tT,thicknessBottom:tB,grams:s.vm,under:s.vu/s.vm,over:s.vo/s.vm});
+      SLICES.push({doneness:100*lastCrisp,success:s.vq/s.vm,fraction:n,multiplier:speedMul(s.rpm),points:pts,thicknessTop:tT,thicknessBottom:tB,thicknessMin:tMin,thicknessMax:tMax,grams:s.vm,under:s.vu/s.vm,over:s.vo/s.vm});
       SC.pts+=pts;SC.sum+=n*s.vq/s.vm;SC.n+=n;if(inBand(lastCrisp))SC.bandN=(SC.bandN||0)+n;reviewSlice(s.vd/s.vm,s.vq/s.vm,s.thk/MM,n);hypeCut(s.vd/s.vm,s.manual);SC.m+=s.vm;SC.band+=s.vband;SC.burnt+=s.vburnt;SC.raw+=s.vraw;}
     slice=null;sinceSlice=0;meatLeft=volume()/vol0;ridges();
     if(meatLeft<(D3.on?D3_END:.05)&&!finished)finish();                 // the last scrapings off the rod are weighed
@@ -855,7 +881,7 @@ function knifePose(){
 // and then taking that prism down face by face, all faces once per round.
 // Geometry: the face lattice below, N = 8 faces fixed on the meat for the whole run, 10 RPM and a constant 0.3 s
 // stroke, so face m has the same twist every round and the cone stays one twisted prism. Every stroke runs the full
-// height. Depth (latPlan with T): thin, 3..6 mm, and a straight line along the blade, deeper where the meat cooks
+// height. Depth (latLine with T): thin, 3..6 mm, and a straight line along the blade, deeper where the meat cooks
 // faster (the wide top), the two ends 2 mm apart at most, so the new face needs about the same time everywhere.
 // Cooking. The controller reasons in "need", n(d) = ln((1.4 - d) / (1.4 - T)), worked off at the turn-averaged rate k
 // of autoPlan (heatLaw). d is the doneness the next round will serve: the removed-depth-weighted surface doneness over
@@ -873,21 +899,20 @@ const d3LV=()=>RUN.level>10?[15,13,11,10,9,8,7,6,5,4,3,2,1]:[10,9,8,7,6,5,4,3,2,
 // Döner 3000 carves at the level's spin (free play: D3_FREE_RPM)
 // D3_END: below 3 % meat left the thin rod of meat roasts back so slowly (far from the burner) that rounds take
 // minutes; Döner 3000 then scrapes the rest off (weighed and served) and finishes
-const D3_END=.03,D3_FREE_RPM=10,d3Rpm=()=>RUN.level>0?levelRpm(RUN.level):D3_FREE_RPM,d3W=()=>d3Rpm()*TAU/60,D3CT=.3,D3V=.955;   // D3V: the volumetric doneness Döner 3000 aims at (its rounds read 1-2 % above the aim)
+const D3_END=.03,D3_FREE_RPM=10,d3Rpm=()=>RUN.level>0?levelRpm(RUN.level):D3_FREE_RPM,d3W=()=>d3Rpm()*TAU/60,D3CT=.3,D3V=.96,D3_CUT=.97;   // D3V: the mean the round's predicted real slices are roasted to (it counts each face's corners
+// with both faces, so it reads above what the slices will); D3_CUT: what each face's own cut aims at, by its depth
                                    // 10 RPM, constant stroke
 const needOf=d=>Math.log(Math.max(1.4-d,1e-4)/(1.4-D3.T));
 // The face lattice, shared by Auto-slice and Döner 3000. N faces fixed on the meat: face m is cut by a stroke that
 // starts as the spit passes the absolute angle phi_m = 2 pi m / N, and every stroke of a lattice lasts ct, so face m
-// has the same twist every time. Ring j of face m is a straight chord at distance A_j from the axis, centred on the
-// meat angle f_j = KA - phi_m - w tau_j (tau_j: when the blade reaches ring j), and a cut only takes the meat in its own
-// sector, |a - f_j| <= pi/N. The sectors tile every ring, so a cut never takes meat another face has just exposed and
-// never leaves a strip uncut between two faces.
-//   first cuts of a face  A_j = min over its sector of r cos(a - f_j) - 1 mm: the chord just clears the deepest dip,
-//                         turning that part of the cone into a flat face; no cut deeper than dmax (6 mm in Döner
-//                         3000, the slice thickness in Auto-slice), so a ring can take a few cuts to come flat
-//   later cuts            A_j <- A_j - s(y_j), a parallel offset by the slice depth
-//                         (Döner 3000 fits that to a straight line, see latPlan; Auto-slice uses its thickness)
-// latStats predicts a cut's readout exactly: the doneness of every cell beyond the chords, weighted by the depth taken.
+// has the same twist every time; its centre at ring j is the meat angle f_j = KA - phi_m - w tau_j (tau_j: when the
+// blade reaches ring j), which then faces the knife. Each face is one straight line r(y) = a + b y (latLine), placed
+// against the real surface: the least-squares line through the face's outer chords (max r cos(a - f_j) over its sector
+// |a - f_j| <= pi/N), moved in by the slice thickness (Döner 3000: 1.5-5.5 mm, by the cooking rate and its aim). The cut itself is
+// physical (bladeCut): everything beyond that plane within the blade's width comes off, also a neighbour's corner or a
+// ridge that sticks out past it, and nothing inside it.
+// latStats predicts what that cut takes: every cell beyond the plane within the blade's width, at the moment the face
+// faces the knife (the spit's turn during the few milliseconds the blade spends on a ring is left out).
 const LAT={N:0,w:0,ct:.3,thk:0,f0:null,A:null};
 const strokeC=y=>{const u=clamp((Y1+.08-y)/(Y1-Y0+.14),0,1);return u<.5?Math.sqrt(u/2):1-Math.sqrt((1-u)/2);};  // time share to y
 function latInit(N,w,ct,thk){Object.assign(LAT,{N,w,ct,thk,f0:new Float32Array(NH+1),A:Array.from({length:N},()=>new Float32Array(NH+1).fill(Infinity)),L:new Array(N).fill(null)});
@@ -902,9 +927,29 @@ const latDev=(a,j,m)=>wrap(a-LAT.f0[j]+m*TAU/LAT.N);                      // ang
 // n(s) = ln((1.4 - T e^(-s/PEN)) / (1.4 - T)) ring j wants n_j = n(4 mm) k_j / k (k_j = its turn-mean rate ~ M(A_j) E(y_j),
 // k the radius-weighted mean), s_j = -PEN ln((1.4 - (1.4 - T) e^n_j) / T); the line c0 + c1 y is fitted to the s_j, then
 // clamped.
-const D3_DMIN=3*MM,D3_DMAX=5.5*MM,D3_DDIFF=1.9*MM;   // cut depth range; its two ends differ by 1.9 mm at most (limit 2)
-function latLine(m,T){const hw=Math.PI/LAT.N,oc=new Float32Array(NH+1);let L=LAT.L[m];
+const D3_DMIN=1.5*MM,D3_DMAX=5.5*MM,D3_DDIFF=1.9*MM;   // cut depth range; its two ends differ by 1.9 mm at most (limit 2)
+// D3_ALT_RPM: from this spin up a round cuts every other face (see the coast phase); below it, every face. At low spin
+// a round's fixed cost (the burner-off coast, about 1.5 turns) is long, and half-rounds would double it.
+// D3_GMIN: a face whose cut would take less than this many grams is not served: it is left for its next turn, so its
+// meat goes with that cut (the last scrapings off the rod are still weighed in at the end).
+const D3_ALT_RPM=6,D3_GMIN=5;
+const d3Alt=()=>d3Rpm()>=D3_ALT_RPM;
+// AUTO_MIN: the least any ring of an Auto-slice line cut loses
+const AUTO_MIN=1.5*MM;
+// thk given (auto-slice): the face's straight line, anchored to the face as it is now and set thk inside it;
+// without it Döner 3000's line, 1.5-5.5 mm deep by the cooking rate
+function latLine(m,T,thk){const hw=Math.PI/LAT.N,oc=new Float32Array(NH+1);let L=LAT.L[m];
   for(let j=1;j<NH;j++){let mx=0;for(let i=0;i<NS;i++){const r=rad[j*NS+i];if(r<=RMIN+1e-4)continue;const d=latDev(i/NS*TAU,j,m);if(Math.abs(d)<=hw)mx=Math.max(mx,r*Math.cos(d));}oc[j]=mx;}
+  if(thk){
+    // the line is the least-squares fit of the face's outer chords, moved thk in, so every ring loses about thk and the
+    // depth has no top-bottom trend; if a ring would still lose less than AUTO_MIN, the line moves in (at most thk
+    // more) so the whole face is cut and recesses do not survive
+    let w=0,wy=0,wr=0,wyy=0,wyr=0;for(let j=1;j<NH;j++)if(oc[j]>RMIN+.002){const y=ringY(j);w++;wy+=y;wr+=oc[j];wyy+=y*y;wyr+=y*oc[j];}
+    const dd=w*wyy-wy*wy,b=w>1&&dd>1e-12?(w*wyr-wy*wr)/dd:0,a=w?(wr-b*wy)/w:RMIN;
+    let mn=9;for(let j=1;j<NH;j++)if(oc[j]>RMIN+.002)mn=Math.min(mn,oc[j]-(a+b*ringY(j)-thk));
+    const sh=clamp(AUTO_MIN-mn,0,thk),line={a:a-thk-sh,b},An=new Float32Array(NH+1).fill(RMIN);
+    for(let j=1;j<NH;j++)An[j]=Math.max(RMIN,line.a+line.b*ringY(j));
+    An.line=line;An.oc=oc;An.flat=new Uint8Array(NH+1).fill(1);An.top=An.bot=(thk+sh)/MM;return An;}
   if(!L){let w=0,wy=0,wr=0,wyy=0,wyr=0;for(let j=1;j<NH;j++)if(oc[j]>0){const y=ringY(j);w++;wy+=y;wr+=oc[j];wyy+=y*y;wyr+=y*oc[j];}
     const dd=w*wyy-wy*wy,b=dd>1e-12?(w*wyr-wy*wr)/dd:0;let a=w?(wr-b*wy)/w:RMIN;
     for(let j=1;j<NH;j++)if(oc[j]>0)a=Math.max(a,oc[j]-b*ringY(j));L={a,b};}
@@ -922,39 +967,43 @@ function latLine(m,T){const hw=Math.PI/LAT.N,oc=new Float32Array(NH+1);let L=LAT
   const line={a:L.a-(dB-nb*Y0),b:L.b-nb},An=new Float32Array(NH+1).fill(RMIN);
   for(let j=1;j<NH;j++)An[j]=Math.max(RMIN,line.a+line.b*ringY(j));
   An.line=line;An.oc=oc;An.flat=new Uint8Array(NH+1).fill(1);An.top=dT/MM;An.bot=dB/MM;return An;}
-// the chords of face m's next cut, every ring: a ring not cut yet is flattened just past its deepest dip, a cut one
-// goes one slice deeper
-function latPlan(m,thk){const A=LAT.A[m],An=new Float32Array(NH+1).fill(RMIN),hw=Math.PI/LAT.N,flat=new Uint8Array(NH+1).fill(1);
-  for(let j=1;j<NH;j++){
-    if(A[j]===Infinity){let mn=1e9,mx=0;for(let i=0;i<NS;i++){const r=rad[j*NS+i];if(r<=RMIN+1e-4)continue;
-        const d=latDev(i/NS*TAU,j,m);if(Math.abs(d)<=hw){const c=Math.cos(d);mn=Math.min(mn,r*c);mx=Math.max(mx,r*c);}}
-      // shaping the round cone into the face takes as many cuts as it needs: none deeper than max(thk, 4 mm)
-      const c=Math.max(mn-MM,mx-Math.max(thk,4*MM));
-      An[j]=mn>1e8?RMIN:Math.max(RMIN,c);flat[j]=c<=mn-MM+1e-6||mn>1e8?1:0;}
-    else An[j]=Math.max(RMIN,A[j]-thk);}
-  An.flat=flat;An.top=An.bot=thk/MM;return An;}
 // what that cut would take, ring by ring: d_j the depth-weighted doneness of the cells beyond the chord (as the readout
 // weights them), w_j the depth taken; s, w the totals
-function latStats(m,An){const dj=new Float32Array(NH+1),wj=new Float32Array(NH+1),hw=Math.PI/LAT.N;let S=0,W=0,V=0;
-  for(let j=1;j<NH;j++){const p=An[j];let s=0,w=0;for(let i=0;i<NS;i++){const d=latDev(i/NS*TAU,j,m);if(Math.abs(d)>hw)continue;
-      const k=j*NS+i,q=rad[k]-Math.max(RMIN,p/Math.cos(d));if(q>0){s+=don[k]*q;w+=q;V+=don[k]*PEN*(1-Math.exp(-q/PEN));}}
+function latStats(m,An){const dj=new Float32Array(NH+1),wj=new Float32Array(NH+1);let S=0,W=0,V=0,VM=0,WM=0,G=0;
+  for(let j=1;j<NH;j++){const p=An[j];let s=0,w=0;
+    // only the cells the blade's own width reaches (as bladeCut takes them): p tan d within BLADE_A..BLADE_B
+    const c=LAT.f0[j]-m*TAU/LAT.N,i0=Math.ceil((c+Math.max(-REACH,Math.atan(BLADE_A/p)))/TAU*NS),i1=Math.floor((c+Math.min(REACH,Math.atan(BLADE_B/p)))/TAU*NS);
+    for(let ii=i0;ii<=i1;ii++){const i=(ii%NS+NS)%NS,d=ii/NS*TAU-c,
+      k=j*NS+i,q=rad[k]-Math.max(RMIN,p/Math.cos(d));if(q>0){const e=PEN*(1-Math.exp(-q/PEN)),mr=rad[k]-q/2;G+=meatG(rad[k])-meatG(rad[k]-q);s+=don[k]*q;w+=q;V+=don[k]*e;VM+=mr*don[k]*e;WM+=mr*q;}}
     dj[j]=w?s/w:0;wj[j]=w;S+=s;W+=w;}
-  return {dj,wj,s:S,w:W,v:V};}   // v: the volumetric doneness x depth (the slab's mean through its thickness)
+  return {dj,wj,s:S,w:W,v:V,vm:WM>0?VM/WM:0,wm:WM,g:G};}   // g: the grams it would take   // v: the volumetric doneness x depth (the slab's mean through its thickness); vm: the
+                                                  // slab's mean doneness weighted by mass, as the Last slice readout weighs it
 // a stroke on face m taking rings jb..jt along chords An, started t0 seconds ago (the spit passed phi_m between two
 // steps). The knife follows the full stroke's path, so every ring is cut at the time (and twist) the lattice assumes;
 // both modes stroke the full height (jb = 1, jt = NH - 1).
-function latStroke(m,An,t0,thk,jb,jt){const fc=new Float32Array(NH+1),p=new Float32Array(NH+1).fill(9);
-  for(let j=0;j<=NH;j++)fc[j]=LAT.f0[j]-m*TAU/LAT.N;
+// Döner 3000 sets each face's depth at its pass: the planned line moved in or out as a whole (its top-bottom difference
+// kept, every depth within D3_DMIN..D3_DMAX) until latStats' prediction of the real slice reads D3_CUT. The blade takes
+// a face's corners together with the first of its two neighbours to be cut, so the first faces of a round take more
+// browned corner meat and are cut deeper, the later ones (their corners gone) thinner.
+function latShift(An,dl){const line={a:An.line.a-dl,b:An.line.b},B=new Float32Array(NH+1).fill(RMIN);
+  for(let j=1;j<NH;j++)B[j]=Math.max(RMIN,line.a+line.b*ringY(j));
+  Object.assign(B,{line,oc:An.oc,flat:An.flat,top:An.top+dl/MM,bot:An.bot+dl/MM});return B;}
+function d3Aim(m,An){const lo=D3_DMIN-Math.min(An.top,An.bot)*MM,hi=D3_DMAX-Math.max(An.top,An.bot)*MM;
+  let B=latShift(An,lo),q=latStats(m,B);if(q.vm<=D3_CUT||hi<=lo)return [B,q];   // pale even at the thinnest: thinnest
+  const Bh=latShift(An,hi),qh=latStats(m,Bh);if(qh.vm>=D3_CUT)return [Bh,qh];     // dark even at the deepest: deepest
+  let a=lo,b=hi;for(let k=0;k<10;k++){const c=(a+b)/2;B=latShift(An,c);q=latStats(m,B);if(q.vm>D3_CUT)a=c;else b=c;}
+  return [B,q];}
+function latStroke(m,An,t0,thk,jb,jt){const p=new Float32Array(NH+1).fill(9);
   for(let j=jb;j<=jt;j++){p[j]=An[j];LAT.A[m][j]=!An.flat||An.flat[j]?An[j]:Infinity;}
   if(An.line)LAT.L[m]=An.line;   // a ring not flat yet is shaped on
   const cs=jt>=NH-1?0:strokeC(ringY(jt)+BLADE_H*.6)*LAT.ct,ce=jb<=1?LAT.ct:strokeC(ringY(jb)-BLADE_H*.6)*LAT.ct;
   spiralRot=0;started=true;
-  slice={t:t0,m,line:An.line,oc:An.oc,ct:LAT.ct,cs,ce,jb,jt,thk,totD:0,totR:0,lastY:null,p,fc,hw:Math.PI/LAT.N+1e-4,next:NH-1,rem:0,d:0,wid:0,rings:0};}
+  slice={t:t0,m,line:An.line,oc:An.oc,ct:LAT.ct,cs,ce,jb,jt,thk,totD:0,totR:0,lastY:null,p,next:NH-1,rem:0,d:0,wid:0,rings:0};}
 // the face whose lattice angle the spit passed during this step, if any
 function latPass(dt){const w=Math.abs(omega);if(w<.05)return null;
   for(let m=0;m<LAT.N;m++){const e=wrap(rot-m*TAU/LAT.N);if(e>=0&&e<w*dt+1e-4)return {m,t0:e/w};}return null;}
 function d3Set(rpm,heat,thk,auto){setSpin(rpm);setHeat(heat);ctl.thk(thk);
-  if(D3.on&&D3.thkTxt&&$('oThk').textContent!==D3.thkTxt)$('oThk').textContent=D3.thkTxt;   // top → bottom depth
+  if(D3.on&&D3.thkTxt&&$('oThk').textContent!==D3.thkTxt)$('oThk').textContent=D3.thkTxt;   // the last cut's real min-max depth
   if(ui.auto!==auto){ui.auto=auto;$('auto').checked=auto;}}
 function d3Step(dt){
   if(!D3.on)return;
@@ -964,11 +1013,14 @@ function d3Step(dt){
     // a plan with a non-finite chord is refused: the meat stays as it is and the mode waits, saying so
     if(!Pl.every(A=>A.every(Number.isFinite))){const w='Döner 3000 is waiting: its carving plan came out invalid';D3.info='';if(D3.shown!==w){D3.shown=w;D3.shownT=performance.now();$('d3kInfo').textContent=w;}return;}
     D3.Pl=Pl;D3.st=null;
-    const P0=D3.Pl[0];D3.thkTxt=P0.top.toFixed(1)+' → '+P0.bot.toFixed(1)+' mm';}
+    const P0=D3.Pl[0];D3.thkTxt=Math.min(P0.top,P0.bot).toFixed(1)+'–'+Math.max(P0.top,P0.bot).toFixed(1)+' mm';}   // planned, until a cut reports what it really took
   if(D3.ph<2&&(D3.mt-=dt)<=0){D3.mt=.1;                     // the round's readout: all N planned cuts together
-    D3.st=D3.Pl.map((An,m)=>latStats(m,An));let S=0,W=0;for(const q of D3.st){S+=q.s;W+=q.w;}
-    const L=W?S/W:D3.T;D3.d=L;D3.left=W;let Vv=0;for(const q of D3.st)Vv+=q.v;D3.fb=S>0?Vv/S:1;   // fb: slice mean / surface
-    if(S>0)D3.T=clamp(D3V/D3.fb,.95,1.06);   // the surface doneness at which the round's slices read D3V through
+    // the readout and the aim count only the faces the next round cuts (every other one with D3_ALT_RPM); left: what
+    // all faces still have to give
+    D3.st=D3.Pl.map((An,m)=>latStats(m,An));let S=0,W=0,VM=0,WM=0,Wa=0;const par=(D3.round+1)&1,alt=d3Alt();
+    D3.st.forEach((q,m)=>{Wa+=q.w;if(!alt||(m&1)===par){S+=q.s;W+=q.w;VM+=q.vm*q.wm;WM+=q.wm;}});
+    const L=W?S/W:D3.T;D3.d=L;D3.left=Wa;D3.fb=S>0&&WM>0?VM/WM/L:1;   // fb: the real slices' predicted mean / surface
+    if(S>0)D3.T=clamp(D3V/D3.fb,.95,1.12);   // the surface doneness at which the round's predicted real slices read D3V
     // observed rate: the need worked off over the last turn (at least a second), so a slow spit's faces are seen
     // both at and away from the burner
     const h=D3.hist||(D3.hist=[]),H=Math.max(11,Math.round(TAU/d3W()/.1)+1);h.push(needOf(L));while(h.length>H)h.shift();
@@ -998,19 +1050,25 @@ function d3Step(dt){
     const eta=kn>1e-4?Math.max(0,n/kn)+1.5*P:0;
     if(D3.eta5==null||Math.abs(eta-D3.eta5)>=4)D3.eta5=Math.round(eta/5)*5;
     const es=eta>0&&D3.eta5>0?' · ~'+D3.eta5+' s':'';
-    info=(D3.round?'Roasting the '+D3.N+' new faces back up':'Searing the raw cone')+' · heat '+h+' · '+pct+' → '+tgt+es;}
+    info=(D3.round?'Roasting the '+(d3Alt()?'next '+(D3.N>>1):D3.N+' new')+' faces':'Searing the raw cone')+' · heat '+h+' · '+pct+' → '+tgt+es;}
   else if(D3.ph===1){                                                     // coast
     D3.eta5=null;d3Set(d3Rpm(),0,t,false);
-    if(heatAct<.02){D3.hist=null;D3.lit=false;D3.ph=2;D3.cnt=0;D3.done=0;D3.round++;}
+    // with D3_ALT_RPM a round cuts every other face (odd rounds the odd faces): no two neighbours in one round, so every
+    // face finds its corners already cut by its neighbours a round before and roasted since, and all slices take them
+    // the same way (cut in one round, the first faces would take their neighbours' corners and the later ones be pale)
+    if(heatAct<.02){D3.hist=null;D3.lit=false;D3.ph=2;D3.cnt=0;D3.round++;D3.done=0;
+      if(d3Alt())for(let m=0;m<D3.N;m++)if((m&1)!==(D3.round&1))D3.done|=1<<m;}
     info='Burner off, settling at '+tgt+' · '+pct;}
   else if(D3.ph===2){                                                     // carve what is ready on each face
     d3Set(d3Rpm(),0,t,false);
     const N=D3.N,w=Math.abs(omega),ps=!slice&&w>.3?latPass(dt):null;
     if(ps&&!(D3.done>>ps.m&1)){D3.done|=1<<ps.m;
-      const An=D3.Pl[ps.m],q=latStats(ps.m,An);
-      if(q.w>1e-5){D3.cnt++;latStroke(ps.m,An,ps.t0,D3.s*MM,1,NH-1);}}
-    if(D3.done===(1<<N)-1&&!slice){D3.Pl=null;D3.ph=0;D3.lv=0;D3.mt=0;}
-    info='Carving round '+D3.round+' · slice '+Math.max(1,D3.cnt)+' of '+N+', '+D3.thkTxt+' top → bottom · '+d3Rpm()+' RPM ×'+speedMul(d3Rpm()).toFixed(1);}
+      const [An,q]=d3Aim(ps.m,D3.Pl[ps.m]);
+      if(q.w>1e-5&&q.g>=D3_GMIN){D3.cnt++;latStroke(ps.m,An,ps.t0,D3.s*MM,1,NH-1);}}
+    if(D3.done===(1<<N)-1&&!slice){D3.Pl=null;D3.ph=0;D3.lv=0;D3.mt=0;
+      // two rounds in a row with no face worth D3_GMIN: what is left is scrapings, weighed in as the end
+      D3.idle=D3.cnt?0:(D3.idle||0)+1;if(D3.idle>=2){finish();return;}}
+    info='Carving round '+D3.round+' · slice '+Math.max(1,D3.cnt)+' of '+(d3Alt()?N>>1:N)+', '+D3.thkTxt+' deep · '+d3Rpm()+' RPM ×'+speedMul(d3Rpm()).toFixed(1);}
   // the status line stays calm: rewritten only when its text really changes, and at most once a second
   // (the last text always lands: this runs every frame, so a pending change is written once the second is up)
   D3.info=info;const now=performance.now();
@@ -1061,9 +1119,9 @@ function sim(dt){
       const R=coneR(),N=Math.max(7,Math.ceil(TAU/(2*Math.acos(clamp(1-thk/Math.max(R,thk),0,1)))));
       if(!LAT.N||LAT.thk!==thk||Math.abs(LAT.w-w)>.05*w)latInit(N,w,Math.min(.3,plan.ct),thk);
       // W: turns the knife needs to take all N faces once (a face passes it once a turn, a stroke takes AP+ct+RET)
-      const W=Math.ceil(LAT.N*(AP+LAT.ct+RET+.05)*w/TAU),gmax=Math.min(.13,.13/W);
+      const W=Math.ceil(LAT.N*(AP+LAT.ct+RET+.05)*w/TAU),gmax=Math.min(.10,.10/W);
       // auto never burns: it holds the burner under the level at which a face gains more than gmax a turn
-      // (k <= -ln(1 - gmax/(1.4 - CRISP)) w / 2pi), so a ready face that has to wait W turns gains at most 12 %
+      // (k <= -ln(1 - gmax/(1.4 - CRISP)) w / 2pi), so a ready face that has to wait W turns gains at most 10 % (all of a round stays within 90-110)
       // aim: the surface at which a slab this thick scores best (its volumetric mean 97 % up to 6 mm)
       CRISP=crispFor(thk);
       if(ui.heat>0){const kf=kOf(ui.heat/10);const H=ui.heat/10;const g=Math.min(.95,gmax/Math.max(1e-3,1.4-CRISP)),at=hInv(-Math.log(1-g)*w/TAU/kf*hPow(H))/H;autoTemper=Number.isFinite(at)?clamp(at,.05,1):1;}   // (a thick slab aims high: the gain cap stays below 1)
@@ -1074,12 +1132,18 @@ function sim(dt){
       const ps=slice?null:latPass(dt);
       // full height, the user's thickness: face m is cut when its readout d (latStats) is within half its round's
       // spread of the target, d + g max(1/2, W/2) >= CRISP + 0.02, g = (1.4 - d)(1 - e^(-k 2pi/w)) its gain over a turn
-      if(ps){const An=latPlan(ps.m,thk),st=latStats(ps.m,An);
+      if(ps){const An=latLine(ps.m,CRISP,thk),st=latStats(ps.m,An);
         if(st.w>1e-3){const d=st.s/st.w,g=(1.4-d)*(1-Math.exp(-plan.k*TAU/w));
-          // the wide top cooks faster (closer to the panel, rising air): the face is also cut once its top quarter runs
-          // 6 % past the aim, so the top never sits far beyond it
+          // the wide top cooks faster (closer to the panel): the face is also cut once its top quarter runs 6 % past
+          // the aim, so the top never sits far beyond it
           let ts=0,tw=0;for(let j=Math.floor(NH*.75);j<NH;j++){ts+=st.dj[j]*st.wj[j];tw+=st.wj[j];}const top=tw?ts/tw:0;
-          if(d+g*Math.max(.5,W/2)>=CRISP+.02||top+g*Math.max(.5,W/2)>=CRISP+.08)latStroke(ps.m,An,ps.t0,thk,1,NH-1);}}
+          // and checked on the slice itself: V, the predicted mass-weighted mean doneness of the slab the blade would
+          // really take (latStats: everything beyond the plane within its width, so a protrusion's thick raw part
+          // counts; what the Last slice readout will show), gains gV = g V / d by the next pass. Never before V reaches
+          // the floor (93 %, or 2 points under the slab's best mean when that is lower, as at 15 mm): no pale slices; and never
+          // left to pass once more if that would take it past 104 % (unless the slice now would miss the aim by more)
+          const V=st.vm,gV=g*V/Math.max(d,1e-3),VT=crispV(thk),VF=Math.min(.93,VT-.02);
+          if(V>=VF&&(d+g*Math.max(.5,W/2)>=CRISP+.02||top+g*Math.max(.5,W/2)>=CRISP+.08)||V+gV>1.04&&VT-V<V+gV-VT)latStroke(ps.m,An,ps.t0,thk,1,NH-1);}}
     }
     else if(plan){
       LAT.N=0;autoTemper=1;
@@ -1099,6 +1163,7 @@ function sim(dt){
     for(let j=1;j<NH;j++)for(let i=0;i<NS;i++){const k=j*NS+i,w=rad[k]-RMIN;if(w>.004){sd+=don[k]*rad[k];sw+=rad[k];}}
     avgDone=sw?sd/sw:0;meatLeft=finished?0:volume()/vol0;}
   steamLvl+=((finished?0:heatAct*(.15+Math.min(avgDone,1)))-steamLvl)*damp(1.5,dt);simT+=dt;
+  if((smokeT-=dt)<=0){smokeStep(.1-smokeT);smokeT=.1;}
 }
 
 /* ---------- dynamic meat mesh ---------- */
@@ -1208,6 +1273,29 @@ const hc=(p,y,a,r,len,m=BK)=>add(M.cyl,xf(p[0],y,p[1],0,a,-HP,r,len,r),...m);   
 }
 
 let simT=0,steamLvl=0,carY=Y1+.08;
+// Smoke: meat whose surface doneness is past 120 % smokes. smokeMap holds, per height band (row) and side of the meat
+// (column, in the meat's own frame; the shader turns it with the spit), two values: the smoke density, the patch's
+// charred share with each charred cell counted more the further past 120 % it is (x = (d - 120 %) / 17 %, up to 1 near
+// the 140 % that meat tends to and never passes: weight 0.35 + 0.65 x), and the smoke's darkness, the mean x of its
+// charred cells (light grey just past 120 %, near black at 137 % and over), stored as density x darkness. Both ease to
+// their source with a 0.5 s time constant, so smoke clears a couple of seconds after the char is carved off.
+// window.__smoke: the whole surface's density, x4 (a quarter of it fully charred is full smoke), 0..1;
+// window.__smokeDark: the smoke's mean darkness, 0..1.
+const SMB=16,smokeF=new Float32Array(SMB*SMB),smokeD=new Float32Array(SMB*SMB),smokeMap=new Uint8Array(SMB*SMB*2),smokeTex=gl.createTexture();let smokeLvl=0,smokeT=0;
+gl.bindTexture(gl.TEXTURE_2D,smokeTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE_ALPHA,SMB,SMB,0,gl.LUMINANCE_ALPHA,gl.UNSIGNED_BYTE,smokeMap);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+function smokeStep(dt){const sc=new Float32Array(SMB*SMB),sx=new Float32Array(SMB*SMB),sn=new Float32Array(SMB*SMB),sw=new Float32Array(SMB*SMB);let S=0,W=0;
+  for(let j=1;j<NH;j++){const b=Math.min(SMB-1,((j-1)*SMB/(NH-1))|0)*SMB;
+    for(let i=0;i<NS;i++){const k=j*NS+i,r=rad[k];if(r<=RMIN+.004)continue;const q=b+((i*SMB/NS)|0);sw[q]+=r;W+=r;
+      if(don[k]>1.2){const x=Math.min(1,(don[k]-1.2)/.17),c=r*(.35+.65*x);sc[q]+=c;sx[q]+=r*x;sn[q]+=r;S+=c;}}}
+  const a=damp(2,dt);let ch=false,F=0,FD=0;
+  for(let q=0;q<SMB*SMB;q++){const f=sw[q]?sc[q]/sw[q]:0;smokeF[q]+=(f-smokeF[q])*a;smokeD[q]+=(f*(sn[q]?sx[q]/sn[q]:0)-smokeD[q])*a;F+=smokeF[q];FD+=smokeD[q];
+    const v=Math.round(255*Math.min(1,smokeF[q]*1.5)),d=Math.round(255*Math.min(1,smokeD[q]*1.5));
+    if(v!==smokeMap[2*q]||d!==smokeMap[2*q+1]){smokeMap[2*q]=v;smokeMap[2*q+1]=d;ch=true;}}
+  smokeLvl+=(Math.min(1,(W?S/W:0)*4)-smokeLvl)*a;if(smokeLvl<1e-3&&!S)smokeLvl=0;window.__smoke=smokeLvl;window.__smokeDark=F>1e-4?FD/F:0;
+  if(ch){gl.bindTexture(gl.TEXTURE_2D,smokeTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE_ALPHA,SMB,SMB,0,gl.LUMINANCE_ALPHA,gl.UNSIGNED_BYTE,smokeMap);}}
+window.__smoke=0;window.__smokeDark=0;
 
 /* ---------- drawing ---------- */
 gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);gl.enable(gl.DEPTH_TEST);
@@ -1325,6 +1413,7 @@ function render(){if(!FREE.h)freeBand();
   gl.uniform2f(P4.u.uRes,vw,vh);gl.uniform2f(P4.u.uTan,th*asp,th);gl.uniform3fv(P4.u.uCam,eye);
   gl.uniform3f(P4.u.uR,V[0],V[4],V[8]);gl.uniform3f(P4.u.uU,V[1],V[5],V[9]);gl.uniform3f(P4.u.uF,-V[2],-V[6],-V[10]);
   gl.uniform3fv(P4.u.uHeatCol,hcol);gl.uniform1f(P4.u.uT,simT);gl.uniform1f(P4.u.uSteam,steamLvl);
+  gl.uniform1f(P4.u.uSmoke,smokeLvl);gl.uniform1f(P4.u.uRot,rot);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,smokeTex);gl.uniform1i(P4.u.uSmk,1);gl.activeTexture(gl.TEXTURE0);
   gl.uniform4f(P4.u.uBurn,HD[0],HD[1],BURN_D-.04,.33);gl.uniform4f(P4.u.uMeat,rB/NS,rT/NS,Y0,Y1);
   gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
@@ -1483,6 +1572,8 @@ function setSpin(v){v=Math.min(v,rpmCap());hot('rpm','hRpm','over',v>RPM_MAX);if
 function hot(id,chip,cls,on){for(const el of [$(id),$('o'+id[0].toUpperCase()+id.slice(1)),$(chip).parentNode])el.classList.toggle(cls,on);}
 $('level').addEventListener('change',e=>{wake();const was=RUN.level;RUN.level=+e.target.value;
   if(levelAuto(was)&&!levelAuto(RUN.level))RUN.auto0=ui.auto;else if(!levelAuto(was)&&levelAuto(RUN.level)&&!D3.on){ui.auto=!!RUN.auto0;$('auto').checked=ui.auto;started=false;}if(RUN.level>0)RUN.lastLevel=RUN.level;$('oLevel').textContent=levelName(RUN.level);
+  // free play keeps the player's own spin and heat: saved on entering a level, put back on returning
+  if(was===0&&RUN.level>0)RUN.rpm0=ui.rpm;else if(was>0&&RUN.level===0)setSpin(RUN.rpm0??4);
   const lh=levelHeat(RUN.level);if(lh!==null){if(levelHeat(was)===null)RUN.heat0=ui.heat;}else if(levelHeat(was)!==null)ctl.heat(RUN.heat0??7);
   if(ui.rpm>rpmCap())setSpin(rpmCap());if(ui.heat>heatCap())setHeat(heatCap());capState();if(was>10&&RUN.level<=10){hot('rpm','hRpm','over',false);hot('heat','hHeat','hot',false);}
   lockSpin();resetAll();});
@@ -1490,7 +1581,7 @@ $('auto').addEventListener('change',e=>{if(D3.on||!levelAuto(RUN.level)){e.targe
 // the phone's quick switch drives the same control (one state: #d3k), and mirrors it back
 $('d3kQuick').addEventListener('change',e=>{const d=$('d3k');if(d.disabled){e.target.checked=d.checked;return;}d.checked=e.target.checked;d.dispatchEvent(new Event('change'));});
 function syncQuick(){const q=$('d3kQuick'),d=$('d3k');q.checked=d.checked;q.disabled=d.disabled;q.setAttribute('aria-pressed',String(d.checked));$('slice').disabled=D3.on||finished;}
-$('d3k').addEventListener('change',e=>{wake();D3.on=e.target.checked;if(D3.on){D3.prevHeat=ui.heat;D3.prevRpm=ui.rpm;}Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,mt:0,info:'',shown:null,shownT:null,eta5:null,Pl:null,done:0});LAT.N=0;
+$('d3k').addEventListener('change',e=>{wake();D3.on=e.target.checked;if(D3.on){D3.prevHeat=ui.heat;D3.prevRpm=ui.rpm;}Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,idle:0,mt:0,info:'',shown:null,shownT:null,eta5:null,Pl:null,done:0});LAT.N=0;
   for(const id of ['heat','thk','auto'])$(id).disabled=D3.on;lockSpin();syncQuick();$('d3strip').hidden=!D3.on;$('d3strip').textContent=D3.on?D3.info||'Döner 3000':'';
   // switched off: carving stops everywhere and the player has the knife (a stroke under way finishes and the knife
   // parks). Spin stays; heat goes back to the level's, or to the player's own setting before the mode (5 if none)
