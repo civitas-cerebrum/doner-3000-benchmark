@@ -57,6 +57,7 @@ select{min-width:0;flex:1;width:100%;font:inherit;color:var(--text);background:#
 .rv .st{color:var(--acc2);letter-spacing:1px;font-size:12px}.rv .st s{color:#5a4a3f;text-decoration:none}
 .rv p{margin:0;color:var(--text)}
 @keyframes rvIn{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
+@keyframes rvInT{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.rv{animation:none;transition:opacity .3s}.rv.out{transform:none}}
 #hype{position:absolute;z-index:3;right:20px;top:150px;max-width:44%;text-align:right;pointer-events:none}
 #hype b{display:inline-block;font-size:44px;font-weight:900;letter-spacing:.02em;color:#fff3e0;-webkit-text-stroke:1px #a8430f;
@@ -130,6 +131,7 @@ input[type=range]:disabled{opacity:.5;cursor:not-allowed}
   /* one compact card under the top bar, top left, shrink-wrapped to its comment: name and stars on one line */
   #reviews{left:calc(8px + env(safe-area-inset-left));right:auto;top:calc(58px + env(safe-area-inset-top));bottom:auto;width:auto;max-width:70%;align-items:flex-start}
   .rv{width:fit-content;max-width:100%;padding:5px 9px;font-size:11.5px;display:grid;grid-template-columns:max-content 1fr;column-gap:7px;align-items:baseline}
+  .rv{animation-name:rvInT}.rv.out{transform:translateY(-8px)}   /* slides down, so its left edge stays on the chip bar's */
   .rv header{display:contents}.rv .av,.rv header small{display:none}.rv .st{font-size:11px}.rv p{grid-column:1/-1}
   #reviews .rv:not(:last-child){display:none}
   #result{position:absolute;left:0;right:0;width:auto;top:calc(56px + env(safe-area-inset-top));bottom:calc(86px + env(safe-area-inset-bottom));max-height:none;border-radius:16px;padding:14px 16px}#result .rs b{font-size:30px}
@@ -199,7 +201,7 @@ input[type=range]:disabled{opacity:.5;cursor:not-allowed}
       <button id="pause">Pause</button>
       <button id="reset">Reset</button>
     </div>
-    <p class="foot">The side facing the burner browns first. A cut that goes deeper than the meat around it browns slower (5 % per mm), shadowed by its own rim; protruding edges brown faster. Fresh meat under a slice is rawer, so thick slices need more time. Customer satisfaction = slices served × success rate × 10 × speed multiplier − 1 point per second. A slice's success follows its mean doneness (the Last slice readout): 95–99 % is full success, less below or above, negative when raw or burnt. Then 1.5 × the share of the slice under 80 % (pale core) or over 115 % (burnt crust) comes off, so a thin slice (up to 6 mm) can score 100 %, an 8 mm one about 86 %, a 15 mm one about 22 %.</p>
+    <p class="foot">The side facing the burner browns first. A cut more than 4 mm deeper than the meat around it browns slower, about 9 % per further mm (a 10 mm deep band at about two thirds of the pace), shadowed by its own rim; protruding edges brown faster. Fresh meat under a slice is rawer, so thick slices need more time. Customer satisfaction = slices served × success rate × 10 × speed multiplier − 1 point per second. A slice's success follows its mean doneness (the Last slice readout): 95–99 % as shown is full success, less below or above, negative when raw or burnt. Then 1.5 × the share of the slice under 80 % (pale core) or over 115 % (burnt crust) comes off, so a thin slice (up to 6 mm) can score 100 %, an 8 mm one about 86 %, a 15 mm one about 22 %.</p>
   </aside>
   </div>
 </div>
@@ -393,7 +395,7 @@ void main(){
   float nA=mix(n1,n2,uCap);
   float d=clamp(vDone*(.9+.2*n3)+(nA-.5)*.26*smoothstep(.03,.4,vDone)+(n2-.5)*.1,0.,mix(1.4,1.0,uCap));
   vec3 base=ramp(d);
-  float fat=max(crev*.8,smoothstep(.62,.85,n1)*.7*(1.-uCap)+smoothstep(.72,.9,n4)*.12*uCap);  // fat seams and marbling (fine flecks on the caps)
+  float fat=max(crev*.8,smoothstep(.62,.85,n1)*.7*(1.-uCap));  // fat seams and marbling (none on the caps: a clean cross-section)
   vec3 fatc=mix(vec3(.96,.86,.80),vec3(.82,.54,.20),smoothstep(.2,.8,d));
   fatc=mix(fatc,vec3(.22,.11,.05),smoothstep(.85,1.25,d));
   base=mix(base,fatc,fat*.55);
@@ -401,6 +403,7 @@ void main(){
   base*=1.-.4*crev;
   base=pow(base,vec3(2.2));
   vec3 N=normalize(normalize(vN)+vec3((n2-.5)*.5,(lf-.5)*crev*1.7+(n4-.5)*.3,(n4-.5)*.5));
+  if(uCap>.5)N=normalize(vN);   // the caps keep a flat normal: no bumpy speckle in their highlights
   // USER-APPROVED GREASE SHEEN (criterion 68): juicy, the speckled n4 specular strength and shininess, lit() with the
   // burner light; keep these three lines as they are
   float juicy=smoothstep(.15,.7,d)*(1.-smoothstep(1.05,1.35,d));
@@ -556,19 +559,22 @@ const capRb=b=>RMIN+b*(RCAP-RMIN)/CK;
 // Ridge effect: a cell on a convex edge between two cut faces takes heat through both faces, so it cooks faster than
 // a cell on a flat face (it also sits further out, closer to the burner, through the gap law). rt = jit * (1 + 0.8 e),
 // e = how sharp the edge is, from the angular second difference of the radius (a round cone or a flat face give ~0).
-// Shadowing: a cell that sits below the meat around it (a recess: rel = r - the mean radius of the cells within 6 rings
-// and 6 angular cells, about 25 mm each way) is hidden from the panel by its own rim and browns slower:
-//   rt *= max(0.3, 1 + KREL rel) for rel < 0, KREL = 13 per unit (5 % slower per mm below the surroundings).
-// A smooth cone or a flat face has rel ~ 0, so it is untouched; a 10 mm deep band browns at about 0.67x its neighbours (5 mm 0.83x, 15 mm 0.5x).
-const KREL=13,REL_J=6,REL_I=6,relA=new Float32Array((NH+1)*NS);
+// Shadowing: a cell that sits well below the meat around it (rel = r - the mean radius of the cells within 12 rings,
+// about 50 mm, and 30 angular cells, about 60 mm, each way; the window shrinks symmetrically at the cone's ends) is
+// hidden from the panel by its own rim and browns slower:
+//   rt *= max(0.3, 1 + KREL (rel + REL_DEAD)) for rel < -REL_DEAD, KREL = 22 per unit (about 9 % per mm), REL_DEAD = 4 mm
+// The fresh cone's own bumps (under 4 mm) and a smooth or flat surface are untouched (factor exactly 1). Measured
+// browning against the neighbours, gap law included: a full-circle band 12 mm tall 0.92 / 0.65 / 0.39 at 5 / 10 / 15 mm
+// deep, a face-wide recess 40 mm wide 0.84 / 0.78 / 0.38.
+const KREL=22,REL_DEAD=4*MM,REL_J=12,REL_I=30,relA=new Float32Array((NH+1)*NS);
 function ridges(){
   // box mean of the radius, angular pass (wrapping) then ring pass (clamped to the meat's rings)
   for(let j=1;j<NH;j++){const o=j*NS;let s=0;for(let d=-REL_I;d<=REL_I;d++)s+=rad[o+(d+NS)%NS];
     for(let i=0;i<NS;i++){relA[o+i]=s/(2*REL_I+1);s+=rad[o+(i+REL_I+1)%NS]-rad[o+(i-REL_I+NS)%NS];}}
-  for(let j=1;j<NH;j++){const o=j*NS,j0=Math.max(1,j-REL_J),j1=Math.min(NH-1,j+REL_J),nj=j1-j0+1;
+  for(let j=1;j<NH;j++){const o=j*NS,hj=Math.min(REL_J,j-1,NH-1-j),j0=j-hj,j1=j+hj,nj=j1-j0+1;   // symmetric, shrinking at the ends: a straight taper is exactly 1
     for(let i=0;i<NS;i++){const k=o+i;let m=0;for(let q=j0;q<=j1;q++)m+=relA[q*NS+i];m/=nj;
       const cv=rad[k]-.5*(rad[o+(i+1)%NS]+rad[o+(i+NS-1)%NS]),rel=rad[k]-m;
-      rt[k]=jit[k]*(1+.8*clamp((cv-.0008)/.004,0,1))*(rel<0?Math.max(.3,1+KREL*rel):1);}}
+      rt[k]=jit[k]*(1+.8*clamp((cv-.0008)/.004,0,1))*(rel<-REL_DEAD?Math.max(.3,1+KREL*(rel+REL_DEAD)):1);}}
   for(const j of [0,NH])for(let i=0;i<NS;i++)rt[j*NS+i]=jit[j*NS+i];}
 // Beef served: the mass the blade has taken. A cell spans 2pi/NS of a ring DY high, so taking it from radius r0 to r1
 // removes (r0^2 - r1^2)/2 * 2pi/NS * DY of volume (only meat outside the rod counts, as in volume()); one scene unit is
@@ -579,7 +585,7 @@ let grams=0;
 // cut rem deep spans d .. d e^(-rem/PEN). Each served stroke is integrated over its removed volume (every cell, four
 // Gauss-Legendre depths): the readout V is the mass-weighted mean doneness. Its success
 //   s = q(V) - 1.5 (u + o),  clamped to -1..1
-//   q = 1 for 0.95 <= V <= 0.99; under-done it falls linearly to 0 at V = 0.70 and on at that slope to -1 (V = 0.45);
+//   q = 1 for 0.945 <= V < 0.995 (95-99 % as the readout rounds it); under-done it falls linearly to 0 at V = 0.70 and on at that slope to -1 (V = 0.45);
 //   over-done it falls to 0 at V = 1.10 ("Charred") and on to -1 (V = 1.21). Raw or burnt meat takes points away.
 //   u, o: the mass shares of the slice cooked below 0.80 (pale inside) or above 1.15 (burnt crust). A thin slice
 //   (5 mm or less) at V = 97 % has neither and scores 1; at V = 97 % an 8 mm slice scores 0.86, a 15 mm one 0.22.
@@ -605,14 +611,16 @@ const levelAuto=n=>n>0?LEVELS[n].auto:true;
 const RPM_MAX=30,HEAT_MAX=10,rpmCap=()=>RUN.level>10?SPEED_TOP_RPM:RPM_MAX,heatCap=()=>RUN.level>10?15:HEAT_MAX;
 const levelRpm=n=>LEVELS[n].rpm,levelHeat=n=>n>0?LEVELS[n].heat:null;
 const levelName=n=>n>0?LEVELS[n].name||'Level '+n:'Free play';
-const quality=d=>d<.95?Math.max(-1,(d-.7)/.25):d>.99?Math.max(-1,(1.1-d)/.11):1;
+// the perfect band as the readout shows it (95-99 %, rounded): one pair of constants for quality(), stars and stats
+const BAND_LO=.945,BAND_HI=.995,inBand=d=>d>=BAND_LO&&d<BAND_HI;
+const quality=d=>d<BAND_LO?Math.max(-1,(d-.7)/(BAND_LO-.7)):d>=BAND_HI?Math.max(-1,(1.1-d)/(1.1-BAND_HI)):1;
 const GLX=[.069432,.330009,.669991,.930568],GLW=[.173927,.326073,.326073,.173927];
 // a run: the level (0 free play, n spins at 3n RPM), and whether auto-slice or Döner 3000 carved any of it
 const RUN={level:0,auto:false,d3:false};
 // Döner 3000's customer satisfaction on a full run of this build, per level (0: free play at 10 RPM); a level's board
 // shows it until Döner 3000 has finished a run at that level here
 // (measured on full runs of this build, unattended, warped clock)
-const D3_BASELINE=[4432,1813,2928,4013,5286,6787,8701,11193,13959,17756,23137,43749];
+const D3_BASELINE=[4382,1850,2903,4037,5292,6879,8771,11093,14196,17947,22929,43868];
 // the board: player runs per level (top 10) and Döner 3000's last finished run, under one key. Storage can be blocked
 // (file:// pages, private mode): then this session's runs are kept in memory only
 const STORE_KEY='doner3000.v1';let store=null;
@@ -649,7 +657,7 @@ function initMeat(){meatDirty=true;
   capT.fill(0);capB.fill(0);ridges();vol0=volume();
 }
 function resetAll(){grams=0;SLICES.length=0;autoTemper=1;plan=null;if(!Number.isFinite(heatAct))heatAct=0;if(!Number.isFinite(omega))omega=0;Object.assign(HY,{streak:0,best:0,count:0,last:''});HY.list.length=0;lastCut=null;$('hype').innerHTML='';RV.list.length=0;RV.next=4;RV.lastText='';$('reviews').innerHTML='';if(RUN.level>0||D3.on)omega=d3Rpm()*TAU/60;   // a level starts at its speed
-  Object.assign(SC,{pts:0,sum:0,n:0,m:0,band:0,burnt:0,raw:0,el:0,shown:false});RUN.auto=ui.auto&&!D3.on;RUN.d3=D3.on;hideBoard();BOARD.final=false;Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,mt:0,info:'',Pl:null,done:0});LAT.N=0;initMeat();pieces=[];hf.fill(0);started=false;plan=null;lastCrisp=-1;roundLeft=0;finished=false;scrape=0;slice=null;sinceSlice=9;meatLeft=1;avgDone=0;untoast();$('slice').disabled=D3.on;refreshHud(true);}
+  Object.assign(SC,{bandN:0,pts:0,sum:0,n:0,m:0,band:0,burnt:0,raw:0,el:0,shown:false});RUN.auto=ui.auto&&!D3.on;RUN.d3=D3.on;hideBoard();BOARD.final=false;Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,mt:0,info:'',Pl:null,done:0});LAT.N=0;initMeat();pieces=[];hf.fill(0);started=false;plan=null;lastCrisp=-1;roundLeft=0;finished=false;scrape=0;slice=null;sinceSlice=9;meatLeft=1;avgDone=0;untoast();$('slice').disabled=D3.on;refreshHud(true);}
 
 /* ---------- slicing ---------- */
 // The blade is a straight edge of finite length and height, drawn down one straight line a slice thickness
@@ -777,7 +785,7 @@ function bladeCut(s,ky){meatDirty=true;if(s.rpm===undefined)s.rpm=Math.abs(omega
       s.rem+=rem;s.nc=(s.nc||0)+1;s.d+=don[k]*rem;s.totR+=rem;s.totD+=don[k]*rem;if(Math.abs(tn)>s.wid)s.wid=Math.abs(tn);
       const m=meatG(rad[k])-meatG(lim);grams+=m;s.vm+=m;if(j<s.jlo)s.jlo=j;if(j>s.jhi)s.jhi=j;
       for(let g=0;g<4;g++){const dl=don[k]*Math.exp(-GLX[g]*rem/PEN),mw=m*GLW[g];   // the slab, depth by depth
-        s.vd+=mw*dl;if(dl<.8)s.vu+=mw;else if(dl>1.15)s.vo+=mw;if(dl>=.95&&dl<=.99)s.vband+=mw;else if(dl>1.1)s.vburnt+=mw;else if(dl<.7)s.vraw+=mw;}
+        s.vd+=mw*dl;if(dl<.8)s.vu+=mw;else if(dl>1.15)s.vo+=mw;if(inBand(dl))s.vband+=mw;else if(dl>1.1)s.vburnt+=mw;else if(dl<.7)s.vraw+=mw;}
       rad[k]=lim;don[k]*=Math.exp(-rem/PEN);}
   }
 }
@@ -809,7 +817,7 @@ function stepSlice(dt){
       // one record per stroke, for anyone checking the arithmetic: points = 10 x success x fraction x multiplier, and
       // success = q(doneness) - 1.5 (under + over), the rule in the Score comment
       SLICES.push({doneness:lastCrisp,success:s.vq/s.vm,fraction:n,multiplier:speedMul(s.rpm),points:pts,thicknessTop:tT,thicknessBottom:tB,grams:s.vm,under:s.vu/s.vm,over:s.vo/s.vm});
-      SC.pts+=pts;SC.sum+=n*s.vq/s.vm;SC.n+=n;reviewSlice(s.vd/s.vm,s.vq/s.vm,s.thk/MM,n);hypeCut(s.vd/s.vm,s.manual);SC.m+=s.vm;SC.band+=s.vband;SC.burnt+=s.vburnt;SC.raw+=s.vraw;}
+      SC.pts+=pts;SC.sum+=n*s.vq/s.vm;SC.n+=n;if(inBand(lastCrisp))SC.bandN=(SC.bandN||0)+n;reviewSlice(s.vd/s.vm,s.vq/s.vm,s.thk/MM,n);hypeCut(s.vd/s.vm,s.manual);SC.m+=s.vm;SC.band+=s.vband;SC.burnt+=s.vburnt;SC.raw+=s.vraw;}
     slice=null;sinceSlice=0;meatLeft=volume()/vol0;ridges();
     if(meatLeft<(D3.on?D3_END:.05)&&!finished)finish();                 // the last scrapings off the rod are weighed
   }
@@ -1346,7 +1354,7 @@ function showBoard(r,final=true){const st=loadStore(),L=final||RUN.level>0?RUN.l
   $('rRank').textContent=rank?'#'+rank+' of '+rows.length:'';$('rScore').title='Customer satisfaction';
   $('rStats').innerHTML='<dt>From slices</dt><dd>'+r.slices.toFixed(1)+' × '+Math.round(a*100)+' % × 10 × '+(a&&r.slices?r.slicePoints/(10*a*r.slices):1).toFixed(1)+' = '+Math.round(r.slicePoints)+'</dd><dt>Time cost</dt><dd>−'+Math.round(r.timePenalty)+'</dd><dt><b>Customer satisfaction</b></dt><dd><b>'+Math.floor(r.score)+'</b></dd>'+
     '<dt>Slices · success</dt><dd>'+r.slices.toFixed(1)+' · '+Math.round(a*100)+' %</dd><dt>Beef served</dt><dd>'+gf(r.grams)+'</dd>'+
-    '<dt>In the perfect band</dt><dd>'+Math.round((r.inBandShare||0)*100)+' %</dd>'+(r.burntGrams>.5?'<dt>Burnt</dt><dd>'+gf(r.burntGrams)+'</dd>':'')+
+    '<dt>Slices at 95–99 %</dt><dd>'+Math.round((r.bandSlices||0)*100)+' %</dd><dt>Meat mass at 95–99 %</dt><dd>'+Math.round((r.inBandShare||0)*100)+' %</dd>'+(r.burntGrams>.5?'<dt>Burnt</dt><dd>'+gf(r.burntGrams)+'</dd>':'')+
     (r.rawGrams>.5?'<dt>Raw</dt><dd>'+gf(r.rawGrams)+'</dd>':'')+'<dt>Time</dt><dd>'+tf(r.elapsed)+'</dd>'+(L>10&&r.mode!=='d3'?'<dt>Crazy-chef cuts</dt><dd>'+HY.count+' · best streak '+HY.best+'</dd>':'')+
     (RV.list.length?'<dt>Reviews</dt><dd>'+(RV.list.reduce((a,x)=>a+x.stars,0)/RV.list.length).toFixed(1)+' ★ · '+RV.list.length+'</dd>':'');
   if(RV.list.length>1){const so=RV.list.slice().sort((a,b)=>b.stars-a.stars),q=x=>'<dt>'+'★'.repeat(x.stars)+'</dt><dd style="text-align:left;grid-column:1/3;color:var(--mute)">“'+x.text.replace(/</g,'&lt;')+'” – '+x.name+'</dd>';
@@ -1378,7 +1386,7 @@ function reviewSlice(d,succ,thkMM,n){
   const box=$('reviews');if(box.children.length>=3){if(!bad)return;box.firstChild.remove();}
   // stars from the slice's mean doneness alone (the "Last slice" readout): the 95-99 % band is 5, then by distance
   // from it: 4 within 92-102, 3 within 85-106, 2 within 70-110, 1 raw or burnt. Then the comment fits the stars
-  const p=d*100,stars=p>=95&&p<=99?5:p>=92&&p<=102?4:p>=85&&p<=106?3:p>=70&&p<=110?2:1,fast=speedMul(Math.abs(omega)*60/TAU)>=4;
+  const p=d*100,stars=inBand(d)?5:p>=92&&p<=102?4:p>=85&&p<=106?3:p>=70&&p<=110?2:1,fast=speedMul(Math.abs(omega)*60/TAU)>=4;
   let cat=stars===5?'perfect':stars===4?(p<95?'nearPale':'nearDone'):stars===1?(p<70?'raw':'burnt'):p<95?(thkMM>=7?'thick':'pale'):'dry';
   if(stars>=4&&fast&&Math.random()<.35)cat='fast';
   else if(stars<=3&&!bad&&SC.n>3&&SC.el/SC.n>9&&Math.random()<.35)cat='slow';
@@ -1418,7 +1426,7 @@ function refreshHud(force){
   $('hScore').textContent=Math.floor(score);$('hAvg').textContent='×'+mul.toFixed(1);
   $('scoreChip').title='Customer satisfaction '+Math.floor(score)+' = slices served × success rate × 10 × speed multiplier − 1 point per second: '+SC.n.toFixed(1)+' × '+(avg===null?'–':Math.round(avg*100)+' %')+' × 10 × spin (now ×'+mul.toFixed(1)+') = '+Math.round(pts)+', − '+Math.round(pen)+' for time. Perfect slices please customers, a faster spin multiplies that, time costs satisfaction.';
   window.__score={last:SLICES[SLICES.length-1]||null,score,multiplier:mul,lastCut,slicePoints:pts,timePenalty:pen,slices:SC.n,avgSuccess:avg,grams,burntGrams:SC.burnt,rawGrams:SC.raw,
-    inBandShare:SC.m>0?SC.band/SC.m:null,elapsed:SC.el,level:RUN.level,mode:RUN.d3?'d3':RUN.auto?'auto':'manual'};
+    inBandShare:SC.m>0?SC.band/SC.m:null,bandSlices:SC.n>0?(SC.bandN||0)/SC.n:null,elapsed:SC.el,level:RUN.level,mode:RUN.d3?'d3':RUN.auto?'auto':'manual'};
   if(finished&&scrape<=0&&!SC.shown&&SC.n>0){SC.shown=true;showBoard(window.__score);}
   else if(BOARD.open&&!BOARD.final&&(BOARD.t-=.1)<=0){BOARD.t=.5;showBoard(window.__score,false);}   // live board, twice a second
   $('hGrams').textContent=grams<999.5?Math.round(grams)+' g':(grams/1000).toFixed(2)+' kg';
