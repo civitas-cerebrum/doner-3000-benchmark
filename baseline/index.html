@@ -201,7 +201,7 @@ input[type=range]:disabled{opacity:.5;cursor:not-allowed}
       <button id="pause">Pause</button>
       <button id="reset">Reset</button>
     </div>
-    <p class="foot">The side facing the burner browns first. A cut more than 4 mm deeper than the meat around it browns slower, about 9 % per further mm (a 10 mm deep band at about two thirds of the pace), shadowed by its own rim; protruding edges brown faster. Fresh meat under a slice is rawer, so thick slices need more time. Customer satisfaction = slices served × success rate × 10 × speed multiplier − 1 point per second. A slice's success follows its mean doneness (the Last slice readout): 95–99 % as shown is full success, less below or above, negative when raw or burnt. Then 1.5 × the share of the slice under 80 % (pale core) or over 115 % (burnt crust) comes off, so a thin slice (up to 6 mm) can score 100 %, an 8 mm one about 86 %, a 15 mm one about 22 %.</p>
+    <p class="foot">The side facing the burner browns first. A cut more than 4 mm deeper than the meat around it browns slower, about 9 % per further mm (a 10 mm deep band at about two thirds of the pace), shadowed by its own rim; protruding edges brown faster. Fresh meat under a slice is rawer, so thick slices need more time. Customer satisfaction = slices served × success rate × 10 × speed multiplier − 1 point per second. A slice's success follows its mean doneness (the Last slice readout): 95–99 % as shown is full success, less below or above, negative when raw or burnt. Then 1.5 × the share of the slice under 80 % (pale core) or over 115 % (burnt crust) comes off, so a thin slice (up to 6 mm) can reach full success, an 8 mm one about 86 %, a 15 mm one about 22 %.</p>
   </aside>
   </div>
 </div>
@@ -607,8 +607,10 @@ const speedMul=rpm=>rpm<=30?Math.pow(2,Math.max(0,rpm-SPEED_BASE_RPM)/SPEED_DOUB
 const LEVELS=[null,...[6,6,7,7,8,8,9,9,10,10].map((heat,i)=>({rpm:3*(i+1),heat,auto:false})),{rpm:SPEED_TOP_RPM,heat:15,auto:false,name:'Insane'}];
 const levelAuto=n=>n>0?LEVELS[n].auto:true;
 // the hard limits: 50 RPM and heat 15 exist only in Insane; everywhere else spin <= 30 RPM and heat <= 10. sim() clamps
-// the targets it applies to these, whatever set them (slider, DOM, auto-slice, Döner 3000, a level just left)
+// the targets it applies to these, whatever set them (slider, DOM, auto-slice, Döner 3000, a level just left), and the
+// actual spin and heat too: leaving Insane drops them to the cap at once (capState), so no cut outside it exceeds x8
 const RPM_MAX=30,HEAT_MAX=10,rpmCap=()=>RUN.level>10?SPEED_TOP_RPM:RPM_MAX,heatCap=()=>RUN.level>10?15:HEAT_MAX;
+function capState(){const wc=rpmCap()*TAU/60;if(Math.abs(omega)>wc)omega=Math.sign(omega)*wc;heatAct=Math.min(heatAct,heatCap()/10);}
 const levelRpm=n=>LEVELS[n].rpm,levelHeat=n=>n>0?LEVELS[n].heat:null;
 const levelName=n=>n>0?LEVELS[n].name||'Level '+n:'Free play';
 // the perfect band as the readout shows it (95-99 %, rounded): one pair of constants for quality(), stars and stats
@@ -633,6 +635,18 @@ const SC={pts:0,sum:0,n:0,m:0,band:0,burnt:0,raw:0,el:0,shown:false};
 const sliceSuccess=(V,u,o)=>clamp(quality(V)-1.5*(u+o),-1,1);
 // the success of a slab thk deep whose surface is at d (the penetration profile, sampled)
 function slabSuccess(d,thk){let V=0,u=0,o=0;for(let k=0;k<16;k++){const x=d*Math.exp(-(k+.5)/16*thk/PEN);V+=x/16;if(x<.8)u+=1/16;else if(x>1.15)o+=1/16;}return sliceSuccess(V,u,o);}
+/* Test hooks on window, one unit per field. Doneness is a percentage everywhere (97, not 0.97), like the readouts.
+   __slices[]   one record per stroke: doneness % (the volumetric mean, the "Last slice" readout), success -1..1,
+                fraction 0..1 (the stroke's share of a full-height slice), multiplier (x1..x15), points
+                (= 10 x success x fraction x multiplier), thicknessTop / thicknessBottom mm, grams g,
+                under / over 0..1 (share of the slice's meat under 80 % / over 115 % done)
+   __reviews[]  {stars 1..5, text, doneness %, slice (slices served when it was written), name}
+   __reactions[] Insane callouts: {text, cutScore 0..100, streak (consecutive hits), slice}
+   __score      {score points, multiplier x, lastCut 0..100 (every cut's rating: 100 x max(0, q(mean doneness)), so
+                a raw or burnt cut is 0), slicePoints, timePenalty points, slices (count, fractional), avgSuccess -1..1,
+                grams / burntGrams / rawGrams g, inBandShare / bandSlices 0..1, elapsed s, level, mode, last (= the
+                last __slices record)}
+   __d3check    {devMax mm} */
 const SLICES=[];window.__slices=SLICES;
 const crispMemo={};function crispFor(thk){const key=Math.round(thk/MM*10);if(crispMemo[key])return crispMemo[key];
   let best=-9,lo=.97,hi=.97;for(let d=.9;d<=1.3;d+=.0025){const a=slabSuccess(d,thk);if(a>best+1e-6){best=a;lo=hi=d;}else if(a>best-1e-6)hi=d;}
@@ -656,8 +670,8 @@ function initMeat(){meatDirty=true;
     }}
   capT.fill(0);capB.fill(0);ridges();vol0=volume();
 }
-function resetAll(){grams=0;SLICES.length=0;autoTemper=1;plan=null;if(!Number.isFinite(heatAct))heatAct=0;if(!Number.isFinite(omega))omega=0;Object.assign(HY,{streak:0,best:0,count:0,last:''});HY.list.length=0;lastCut=null;$('hype').innerHTML='';RV.list.length=0;RV.next=4;RV.lastText='';$('reviews').innerHTML='';if(RUN.level>0||D3.on)omega=d3Rpm()*TAU/60;   // a level starts at its speed
-  Object.assign(SC,{bandN:0,pts:0,sum:0,n:0,m:0,band:0,burnt:0,raw:0,el:0,shown:false});RUN.auto=ui.auto&&!D3.on;RUN.d3=D3.on;hideBoard();BOARD.final=false;Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,mt:0,info:'',Pl:null,done:0});LAT.N=0;initMeat();pieces=[];hf.fill(0);started=false;plan=null;lastCrisp=-1;roundLeft=0;finished=false;scrape=0;slice=null;sinceSlice=9;meatLeft=1;avgDone=0;untoast();$('slice').disabled=D3.on;refreshHud(true);}
+function resetAll(){wake();grams=0;SLICES.length=0;autoTemper=1;plan=null;if(!Number.isFinite(heatAct))heatAct=0;if(!Number.isFinite(omega))omega=0;Object.assign(HY,{streak:0,best:0,count:0,last:''});HY.list.length=0;lastCut=null;$('hype').innerHTML='';RV.list.length=0;RV.next=4;RV.lastText='';$('reviews').innerHTML='';if(RUN.level>0||D3.on)omega=d3Rpm()*TAU/60;   // a level starts at its speed
+  Object.assign(SC,{bandN:0,pts:0,sum:0,n:0,m:0,band:0,burnt:0,raw:0,el:0,shown:false});RUN.auto=ui.auto&&!D3.on;RUN.d3=D3.on;hideBoard();BOARD.final=false;Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,mt:0,info:'',shown:null,shownT:null,eta5:null,Pl:null,done:0});LAT.N=0;initMeat();pieces=[];hf.fill(0);started=false;plan=null;lastCrisp=-1;roundLeft=0;finished=false;scrape=0;slice=null;sinceSlice=9;meatLeft=1;avgDone=0;untoast();$('slice').disabled=D3.on;refreshHud(true);}
 
 /* ---------- slicing ---------- */
 // The blade is a straight edge of finite length and height, drawn down one straight line a slice thickness
@@ -816,14 +830,19 @@ function stepSlice(dt){
         D3.thkTxt=tT.toFixed(1)+' → '+tB.toFixed(1)+' mm';}}
       // one record per stroke, for anyone checking the arithmetic: points = 10 x success x fraction x multiplier, and
       // success = q(doneness) - 1.5 (under + over), the rule in the Score comment
-      SLICES.push({doneness:lastCrisp,success:s.vq/s.vm,fraction:n,multiplier:speedMul(s.rpm),points:pts,thicknessTop:tT,thicknessBottom:tB,grams:s.vm,under:s.vu/s.vm,over:s.vo/s.vm});
+      SLICES.push({doneness:100*lastCrisp,success:s.vq/s.vm,fraction:n,multiplier:speedMul(s.rpm),points:pts,thicknessTop:tT,thicknessBottom:tB,grams:s.vm,under:s.vu/s.vm,over:s.vo/s.vm});
       SC.pts+=pts;SC.sum+=n*s.vq/s.vm;SC.n+=n;if(inBand(lastCrisp))SC.bandN=(SC.bandN||0)+n;reviewSlice(s.vd/s.vm,s.vq/s.vm,s.thk/MM,n);hypeCut(s.vd/s.vm,s.manual);SC.m+=s.vm;SC.band+=s.vband;SC.burnt+=s.vburnt;SC.raw+=s.vraw;}
     slice=null;sinceSlice=0;meatLeft=volume()/vol0;ridges();
     if(meatLeft<(D3.on?D3_END:.05)&&!finished)finish();                 // the last scrapings off the rod are weighed
   }
 }
-function finish(){finished=true;scrape=1;for(let i=0;i<3;i++)spawnPiece(rnd(Y0+.2,Y1-.2),.08,avgDone,.02,.08,i*.12);
-  $('slice').disabled=true;toast('All carved — reset to load a fresh spit.',true);}
+// an empty spit switches everything off in every mode: heat 0, spin stopping, knife parked (Döner 3000 does it in its
+// own step); wake() puts the level's values, or the player's own from before, back on Reset, a level change or the
+// Döner 3000 switch
+function finish(){finished=true;scrape=1;if(!D3.on){RUN.wake={rpm:ui.rpm,heat:ui.heat};setSpin(0);setHeat(0);}for(let i=0;i<3;i++)spawnPiece(rnd(Y0+.2,Y1-.2),.08,avgDone,.02,.08,i*.12);
+  $('slice').disabled=true;toast('All carved — heat and spin off. Reset to load a fresh spit.',true);}
+function wake(){const w=RUN.wake;if(!w||D3.on)return;RUN.wake=null;
+  setSpin(RUN.level>0?levelRpm(RUN.level):w.rpm);const lh=levelHeat(RUN.level);if(lh!==null)setHeat(lh);else ctl.heat(w.heat);}
 function knifePose(){
   if(!slice)return null;const t=slice.t,cs=slice.cs||0,ce=slice.ce===undefined?slice.ct:slice.ce;
   const a=t<AP+cs?sstep(cs,AP+cs,t):t<AP+ce?1:1-sstep(0,RET,t-AP-ce);   // pushes in just before its first ring
@@ -943,7 +962,7 @@ function d3Step(dt){
   if(!D3.Pl){let R=0,c=0;for(let j=8;j<NH-7;j+=4){const r=facingR(j);if(r>RMIN+.01){R+=r;c++;}}
     D3.s=3;D3.T=D3V/(PEN*(1-Math.exp(-3.5*MM/PEN))/(3.5*MM));const Pl=[];for(let m=0;m<D3.N;m++)Pl.push(latLine(m,D3.T));
     // a plan with a non-finite chord is refused: the meat stays as it is and the mode waits, saying so
-    if(!Pl.every(A=>A.every(Number.isFinite))){D3.info='';$('d3kInfo').textContent='Döner 3000 is waiting: its carving plan came out invalid';return;}
+    if(!Pl.every(A=>A.every(Number.isFinite))){const w='Döner 3000 is waiting: its carving plan came out invalid';D3.info='';if(D3.shown!==w){D3.shown=w;D3.shownT=performance.now();$('d3kInfo').textContent=w;}return;}
     D3.Pl=Pl;D3.st=null;
     const P0=D3.Pl[0];D3.thkTxt=P0.top.toFixed(1)+' → '+P0.bot.toFixed(1)+' mm';}
   if(D3.ph<2&&(D3.mt-=dt)<=0){D3.mt=.1;                     // the round's readout: all N planned cuts together
@@ -975,10 +994,13 @@ function d3Step(dt){
       if(n<=kn/1.43){D3.lv=LAST;D3.ph=1;}}          // there already (the coast will finish it): burner off now
     else if(Math.abs(heatAct-.1)<.01&&n<=kn/1.43)D3.ph=1;
     // time left: the need at the present rate, plus the slower last levels and the coast (about 1.5 turns)
-    const eta=kn>1e-4?Math.max(0,n/kn)+1.5*P:0,es=eta>0?' · ~'+Math.round(eta/5)*5+' s':'';
+    // shown in 5 s steps, and a step moves only when the estimate is 4 s or more away from it (no flicker at a boundary)
+    const eta=kn>1e-4?Math.max(0,n/kn)+1.5*P:0;
+    if(D3.eta5==null||Math.abs(eta-D3.eta5)>=4)D3.eta5=Math.round(eta/5)*5;
+    const es=eta>0&&D3.eta5>0?' · ~'+D3.eta5+' s':'';
     info=(D3.round?'Roasting the '+D3.N+' new faces back up':'Searing the raw cone')+' · heat '+h+' · '+pct+' → '+tgt+es;}
   else if(D3.ph===1){                                                     // coast
-    d3Set(d3Rpm(),0,t,false);
+    D3.eta5=null;d3Set(d3Rpm(),0,t,false);
     if(heatAct<.02){D3.hist=null;D3.lit=false;D3.ph=2;D3.cnt=0;D3.done=0;D3.round++;}
     info='Burner off, settling at '+tgt+' · '+pct;}
   else if(D3.ph===2){                                                     // carve what is ready on each face
@@ -989,7 +1011,10 @@ function d3Step(dt){
       if(q.w>1e-5){D3.cnt++;latStroke(ps.m,An,ps.t0,D3.s*MM,1,NH-1);}}
     if(D3.done===(1<<N)-1&&!slice){D3.Pl=null;D3.ph=0;D3.lv=0;D3.mt=0;}
     info='Carving round '+D3.round+' · slice '+Math.max(1,D3.cnt)+' of '+N+', '+D3.thkTxt+' top → bottom · '+d3Rpm()+' RPM ×'+speedMul(d3Rpm()).toFixed(1);}
-  if(info!==D3.info){D3.info=info;$('d3kInfo').textContent=info;$('d3strip').textContent=info;}
+  // the status line stays calm: rewritten only when its text really changes, and at most once a second
+  // (the last text always lands: this runs every frame, so a pending change is written once the second is up)
+  D3.info=info;const now=performance.now();
+  if(info!==D3.shown&&!(now-(D3.shownT||-1e9)<1000)){D3.shown=info;D3.shownT=now;$('d3kInfo').textContent=info;$('d3strip').textContent=info;}
 }
 
 /* ---------- simulation ---------- */
@@ -1015,9 +1040,9 @@ function sim(dt){
   const lv=RUN.level>0&&!D3.on;if(lv&&!levelAuto(RUN.level)&&ui.auto){ui.auto=false;$('auto').checked=false;}
   // nothing non-finite reaches the state: a bad target keeps the last good value
   if(!Number.isFinite(autoTemper))autoTemper=1;
-  const rpmT=lv?levelRpm(RUN.level):ui.rpm;if(Number.isFinite(rpmT))omega+=(clamp(rpmT,0,rpmCap())*TAU/60-omega)*damp(2.2,dt);
-  rot=(rot+omega*dt)%TAU;
-  {const hT=clamp(lv&&levelHeat(RUN.level)!==null?levelHeat(RUN.level):ui.heat,0,heatCap())/10*(ui.auto&&!D3.on?autoTemper:1),hN=heatAct+(hT-heatAct)*damp(1.1,dt);if(Number.isFinite(hN))heatAct=hN;}
+  const rpmT=finished?0:lv?levelRpm(RUN.level):ui.rpm;if(Number.isFinite(rpmT))omega+=(clamp(rpmT,0,rpmCap())*TAU/60-omega)*damp(2.2,dt);
+  capState();rot=(rot+omega*dt)%TAU;
+  {const hT=finished?0:clamp(lv&&levelHeat(RUN.level)!==null?levelHeat(RUN.level):ui.heat,0,heatCap())/10*(ui.auto&&!D3.on?autoTemper:1),hN=heatAct+(hT-heatAct)*damp(1.1,dt);if(Number.isFinite(hN))heatAct=Math.min(hN,heatCap()/10);}
   // cooking: radiant heat from the burner panel (heatLaw)
   const hp=hPow(heatAct)*.34*KR*dt,ca=Math.cos(rot-HA),sa=Math.sin(rot-HA);
   if(hp>1e-6)for(let j=0;j<=NH;j++){const o=j*NS,hj=hp*EY[j];for(let i=0;i<NS;i++){
@@ -1392,7 +1417,7 @@ function reviewSlice(d,succ,thkMM,n){
   else if(stars<=3&&!bad&&SC.n>3&&SC.el/SC.n>9&&Math.random()<.35)cat='slow';
   let text=rpick(REVIEWS[cat]);if(text===RV.lastText)text=rpick(REVIEWS[cat]);if(text===RV.lastText)text=REVIEWS[cat][(REVIEWS[cat].indexOf(text)+1)%REVIEWS[cat].length];
   RV.lastText=text;const name=rpick(RV_NAMES);
-  RV.list.push({stars,text,doneness:d,slice:+SC.n.toFixed(1),name});
+  RV.list.push({stars,text,doneness:100*d,slice:+SC.n.toFixed(1),name});
   const el=document.createElement('div');el.className='rv';
   el.innerHTML='<header><span class="av" style="background:hsl('+Math.floor(Math.random()*360)+',55%,68%)">'+name[0]+'</span><b>'+name+'</b><small>just now</small></header>'+
     '<div class="st" aria-label="'+stars+' of 5 stars">'+'★'.repeat(stars)+'<s>'+'★'.repeat(5-stars)+'</s></div><p></p>';
@@ -1456,22 +1481,23 @@ function setHeat(v){v=Math.min(v,heatCap());hot('heat','hHeat','hot',v>HEAT_MAX)
 function setSpin(v){v=Math.min(v,rpmCap());hot('rpm','hRpm','over',v>RPM_MAX);if(v<=RPM_MAX){ctl.rpm(v);return;}$('rpm').value=RPM_MAX;ui.rpm=v;$('oRpm').textContent=v.toFixed(1)+' RPM';}
 // overdriven controls (Insane): the slider, its value and the HUD chip glow (heat red-hot, spin purple)
 function hot(id,chip,cls,on){for(const el of [$(id),$('o'+id[0].toUpperCase()+id.slice(1)),$(chip).parentNode])el.classList.toggle(cls,on);}
-$('level').addEventListener('change',e=>{const was=RUN.level;RUN.level=+e.target.value;
+$('level').addEventListener('change',e=>{wake();const was=RUN.level;RUN.level=+e.target.value;
   if(levelAuto(was)&&!levelAuto(RUN.level))RUN.auto0=ui.auto;else if(!levelAuto(was)&&levelAuto(RUN.level)&&!D3.on){ui.auto=!!RUN.auto0;$('auto').checked=ui.auto;started=false;}if(RUN.level>0)RUN.lastLevel=RUN.level;$('oLevel').textContent=levelName(RUN.level);
   const lh=levelHeat(RUN.level);if(lh!==null){if(levelHeat(was)===null)RUN.heat0=ui.heat;}else if(levelHeat(was)!==null)ctl.heat(RUN.heat0??7);
-  if(ui.rpm>rpmCap())setSpin(rpmCap());if(ui.heat>heatCap())setHeat(heatCap());if(was>10&&RUN.level<=10){hot('rpm','hRpm','over',false);hot('heat','hHeat','hot',false);}
+  if(ui.rpm>rpmCap())setSpin(rpmCap());if(ui.heat>heatCap())setHeat(heatCap());capState();if(was>10&&RUN.level<=10){hot('rpm','hRpm','over',false);hot('heat','hHeat','hot',false);}
   lockSpin();resetAll();});
 $('auto').addEventListener('change',e=>{if(D3.on||!levelAuto(RUN.level)){e.target.checked=ui.auto;return;}ui.auto=e.target.checked;started=false;autoTemper=1;if(!Number.isFinite(heatAct))heatAct=0;plan=null;});
 // the phone's quick switch drives the same control (one state: #d3k), and mirrors it back
 $('d3kQuick').addEventListener('change',e=>{const d=$('d3k');if(d.disabled){e.target.checked=d.checked;return;}d.checked=e.target.checked;d.dispatchEvent(new Event('change'));});
 function syncQuick(){const q=$('d3kQuick'),d=$('d3k');q.checked=d.checked;q.disabled=d.disabled;q.setAttribute('aria-pressed',String(d.checked));$('slice').disabled=D3.on||finished;}
-$('d3k').addEventListener('change',e=>{D3.on=e.target.checked;if(D3.on)D3.prevHeat=ui.heat;Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,mt:0,info:'',Pl:null,done:0});LAT.N=0;
+$('d3k').addEventListener('change',e=>{wake();D3.on=e.target.checked;if(D3.on){D3.prevHeat=ui.heat;D3.prevRpm=ui.rpm;}Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,mt:0,info:'',shown:null,shownT:null,eta5:null,Pl:null,done:0});LAT.N=0;
   for(const id of ['heat','thk','auto'])$(id).disabled=D3.on;lockSpin();syncQuick();$('d3strip').hidden=!D3.on;$('d3strip').textContent=D3.on?D3.info||'Döner 3000':'';
   // switched off: carving stops everywhere and the player has the knife (a stroke under way finishes and the knife
   // parks). Spin stays; heat goes back to the level's, or to the player's own setting before the mode (5 if none)
   if(!D3.on){$('d3kInfo').textContent='Runs spin, heat and carving for perfect slices';
     ui.auto=false;$('auto').checked=false;
-    if(!finished){if(RUN.level>0)setSpin(levelRpm(RUN.level));if(levelHeat(RUN.level)!==null)setHeat(levelHeat(RUN.level));else ctl.heat(Number.isFinite(D3.prevHeat)&&D3.prevHeat>0?D3.prevHeat:5);}}});
+    if(finished)RUN.wake={rpm:Number.isFinite(D3.prevRpm)&&D3.prevRpm>0?D3.prevRpm:4,heat:Number.isFinite(D3.prevHeat)&&D3.prevHeat>0?D3.prevHeat:5};   // woken on Reset
+    else{if(RUN.level>0)setSpin(levelRpm(RUN.level));if(levelHeat(RUN.level)!==null)setHeat(levelHeat(RUN.level));else ctl.heat(Number.isFinite(D3.prevHeat)&&D3.prevHeat>0?D3.prevHeat:5);}}});
 $('snd').addEventListener('change',e=>{ui.snd=e.target.checked;
   if(ui.snd){if(!ac&&!audioInit()){e.target.checked=false;ui.snd=false;toast('Sound is not supported in this browser.');return;}ac.resume();}});
 $('pause').addEventListener('click',()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';if(paused)toast('Paused',true);else if(!finished)untoast();});
@@ -1491,9 +1517,13 @@ menuEl.addEventListener('click',e=>{if(e.target===menuEl)menu(false);});
 $('boardBtn').addEventListener('click',()=>menu(false));
 window.addEventListener('resize',()=>{if($('app').classList.contains('menu-open'))$('panel').style.top=$('hud').getBoundingClientRect().bottom+'px';});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('app').classList.contains('menu-open')){menu(false);$('menuBtn').focus();return;}
-  if(e.target.type==='range'&&e.code!=='Space')return;
-  if(e.code==='Space'){e.preventDefault();if(!e.repeat)startSlice(true);}else if(e.key==='p'||e.key==='P')$('pause').click();});
-window.addEventListener('keyup',e=>{if(e.code==='Space')e.preventDefault();});
+  // Space slices and P pauses whatever has focus (sliders, the level select, buttons, checkboxes, the phone sheet):
+  // captured before the control sees the key, and its default action (press, toggle, open, type-ahead) is cancelled
+  const isP=e.code==='KeyP'&&!e.ctrlKey&&!e.metaKey&&!e.altKey;
+  if(e.code==='Space'){e.preventDefault();e.stopPropagation();if(!e.repeat)startSlice(true);}
+  else if(isP){e.preventDefault();e.stopPropagation();if(!e.repeat)$('pause').click();}},true);
+window.addEventListener('keyup',e=>{if(e.code==='Space'||e.code==='KeyP'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();e.stopPropagation();}},true);
+window.addEventListener('keypress',e=>{if(e.code==='Space'||e.code==='KeyP')e.preventDefault();},true);
 let drag=null;
 canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);});
 canvas.addEventListener('pointermove',e=>{if(!drag)return;cam.ty=clamp(cam.ty-(e.clientX-drag.x)*.006,-2.7,3.4);cam.tp=clamp(cam.tp+(e.clientY-drag.y)*.004,.04,1.1);drag.x=e.clientX;drag.y=e.clientY;});
