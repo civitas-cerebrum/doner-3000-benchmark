@@ -18,7 +18,8 @@ One task, several capabilities at once. The 71 criteria are spread across them, 
 | Instruction following | Dozens of exact requirements, down to element ids, value ranges, wording on the page and things that must not appear. Each one is graded on its own. |
 | Simulation and physics | Cooking that depends on each point's distance from the burner, doneness that falls off with depth, and a cut shape that follows from the spin speed, the slice thickness and a straight blade. |
 | Game rules | Ten difficulty levels and an "Insane" level, each fixing spin and heat; a customer-satisfaction formula with a speed multiplier and a time cost; a leaderboard kept across reloads; customer reviews that follow how each slice was cooked. |
-| "AI" inside the app | The robot mode has to play the game itself: it works out when to cut and how thick each slice must be, so that every slice comes off evenly cooked inside and out, while keeping the cone smooth until the spit is empty. |
+| "AI" inside the app | The robot mode has to play the game itself, at any given spin speed: it works out how often to cut and how thick each slice must be, so that every slice comes off evenly cooked inside and out, while keeping the cone smooth until the spit is empty. |
+| Complex problem solving and mathematics | None of that can be faked with fixed timings. The agent has to derive it: how long a face must roast for a given heat, distance and depth, what shape a straight blade leaves on a turning cone, and how to plan cuts so the whole spit stays in the crispy band. The auto-slice timing must come from a stated equation. |
 | Visual design and mobile | It has to look like a real machine a rocket company could have designed, and work on a phone with a layout of its own. |
 
 ## What is in this repository
