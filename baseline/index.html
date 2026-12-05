@@ -120,6 +120,7 @@ input[type=range]:disabled{opacity:.5;cursor:not-allowed}
   #slice{left:calc(12px + env(safe-area-inset-left));right:calc(140px + env(safe-area-inset-right));width:auto;transform:none}
   #slice:active{transform:scale(.97)}
   /* a quick Döner 3000 switch beside Slice: a second control for the same state as #d3k */
+  #panel .tog.d3k{display:none}   /* on phones the quick switch beside Slice is the only Döner 3000 switch */
   #d3kQuickL{display:flex;position:absolute;z-index:15;right:calc(12px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:120px;height:62px;padding:6px 10px;gap:8px;flex-direction:column;align-items:center;justify-content:center;border-radius:16px;background:rgba(36,26,20,.92);font-size:12px;font-weight:650;line-height:1.1}#d3kQuickL>span{font-size:12px}
   #d3strip{display:block;position:absolute;z-index:3;left:12px;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));text-align:center;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(24,19,16,.86);border:1px solid #6b4024;border-radius:999px;padding:6px 12px;pointer-events:none}
   #d3strip[hidden]{display:none}
@@ -1445,11 +1446,13 @@ $('auto').addEventListener('change',e=>{if(D3.on||!levelAuto(RUN.level)){e.targe
 // the phone's quick switch drives the same control (one state: #d3k), and mirrors it back
 $('d3kQuick').addEventListener('change',e=>{const d=$('d3k');if(d.disabled){e.target.checked=d.checked;return;}d.checked=e.target.checked;d.dispatchEvent(new Event('change'));});
 function syncQuick(){const q=$('d3kQuick'),d=$('d3k');q.checked=d.checked;q.disabled=d.disabled;q.setAttribute('aria-pressed',String(d.checked));$('slice').disabled=D3.on||finished;}
-$('d3k').addEventListener('change',e=>{D3.on=e.target.checked;Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,mt:0,info:'',Pl:null,done:0});LAT.N=0;
+$('d3k').addEventListener('change',e=>{D3.on=e.target.checked;if(D3.on)D3.prevHeat=ui.heat;Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,mt:0,info:'',Pl:null,done:0});LAT.N=0;
   for(const id of ['heat','thk','auto'])$(id).disabled=D3.on;lockSpin();syncQuick();$('d3strip').hidden=!D3.on;$('d3strip').textContent=D3.on?D3.info||'Döner 3000':'';
-  // switched off mid-run: hand over to plain auto-slice, which holds the heat where it cannot burn
+  // switched off: carving stops everywhere and the player has the knife (a stroke under way finishes and the knife
+  // parks). Spin stays; heat goes back to the level's, or to the player's own setting before the mode (5 if none)
   if(!D3.on){$('d3kInfo').textContent='Runs spin, heat and carving for perfect slices';
-    if(!finished){if(levelAuto(RUN.level)){ui.auto=true;$('auto').checked=true;started=false;}if(RUN.level>0)setSpin(levelRpm(RUN.level));else if(ui.rpm<4)ctl.rpm(10);if(levelHeat(RUN.level)!==null)setHeat(levelHeat(RUN.level));else if(ui.heat<3)ctl.heat(5);}}});
+    ui.auto=false;$('auto').checked=false;
+    if(!finished){if(RUN.level>0)setSpin(levelRpm(RUN.level));if(levelHeat(RUN.level)!==null)setHeat(levelHeat(RUN.level));else ctl.heat(Number.isFinite(D3.prevHeat)&&D3.prevHeat>0?D3.prevHeat:5);}}});
 $('snd').addEventListener('change',e=>{ui.snd=e.target.checked;
   if(ui.snd){if(!ac&&!audioInit()){e.target.checked=false;ui.snd=false;toast('Sound is not supported in this browser.');return;}ac.resume();}});
 $('pause').addEventListener('click',()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';if(paused)toast('Paused',true);else if(!finished)untoast();});
