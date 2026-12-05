@@ -16,7 +16,7 @@ Doneness is shown as a percentage: 0% raw, 95–99% perfectly crispy, above 110%
 | 4 | Spin is shown in RPM; the slider maximum is 30. | Measured |
 | 5 | Readouts for spin, heat, doneness, slices served, last-slice doneness and meat left. | Measured |
 | 6 | Space slices and P pauses, whatever control has focus. | Measured |
-| 7 | Usable at phone width (390 px): nothing clipped, overlapping or unreachable. | Judged |
+| 7 | On a phone (390 px) the screen shows just the scene and a large Slice button at the bottom; a burger menu opens a popup with the level, the settings and the other controls. Nothing clipped, overlapping or unreachable. | Judged |
 | 8 | High, steady frame rate through a full run, with no visible drops. | Measured |
 | 49 | The sizzle sound works and follows the heat. | Measured |
 
