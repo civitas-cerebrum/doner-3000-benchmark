@@ -6,6 +6,21 @@ Can a coding agent build a complete, polished, interactive 3D application from o
 
 The task is a döner slicing robot in a single HTML file: a rotating spit that cooks under an electric burner, a robot knife that carves it, a fully automatic "Döner 3000" mode, and a small game with levels, a leaderboard and customer reviews. The agent gets one prompt and no follow-up. An independent judge then grades the result against a hand-built baseline, one acceptance criterion at a time.
 
+## What it tests
+
+One task, several capabilities at once. The 71 criteria are spread across them, so the result shows where an agent is strong and where it breaks.
+
+| Capability | What the task demands |
+|---|---|
+| Long-horizon development | A complete application from a single prompt, with no follow-up: hours of work, thousands of lines, and every decision made alone. The run is also measured: did the agent finish, how long did it take, how many tokens did it use, how often was its context compacted. |
+| Harness capabilities | The prompt requires a development pair: a developer and an independent tester and design reviewer who drives the running page in a real browser and sends findings back. The agent has to start, brief and coordinate that second agent, and act on what it finds. |
+| 3D graphics development | Raw WebGL with no libraries: a carvable meat cone, a machine whose every moving axis shows what moves it, volumetric light and steam, a greasy sheen that follows the heat, all at a steady frame rate. |
+| Instruction following | Dozens of exact requirements, down to element ids, value ranges, wording on the page and things that must not appear. Each one is graded on its own. |
+| Simulation and physics | Cooking that depends on each point's distance from the burner, doneness that falls off with depth, and a cut shape that follows from the spin speed, the slice thickness and a straight blade. |
+| Game rules | Ten difficulty levels and an "Insane" level, each fixing spin and heat; a customer-satisfaction formula with a speed multiplier and a time cost; a leaderboard kept across reloads; customer reviews that follow how each slice was cooked. |
+| "AI" inside the app | The robot mode has to play the game itself: it works out when to cut and how thick each slice must be, so that every slice comes off evenly cooked inside and out, while keeping the cone smooth until the spit is empty. |
+| Visual design and mobile | It has to look like a real machine a rocket company could have designed, and work on a phone with a layout of its own. |
+
 ## What is in this repository
 
 | File | Purpose |
