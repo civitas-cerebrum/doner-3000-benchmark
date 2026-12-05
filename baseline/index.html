@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Döner Spit 3D</title>
+<style>
+:root{--bg:#15110e;--panel:#1d1815;--line:#342b25;--text:#f3e9df;--mute:#a8998b;--acc:#ff8a3c;--acc2:#ffc46b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+#app{display:flex;height:100vh;height:100dvh}
+#stage{position:relative;flex:1;min-width:0;min-height:0}
+#c{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#c:active{cursor:grabbing}
+#stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 45%,rgba(0,0,0,.55) 100%)}
+#hud{position:absolute;z-index:2;left:16px;top:16px;right:16px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}
+.chip{background:rgba(24,19,16,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:12px;padding:7px 12px;min-width:92px}
+.chip small{display:block;color:var(--mute);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.chip b{font-size:18px;font-variant-numeric:tabular-nums;font-weight:650}
+.chip i{font-style:normal;color:var(--acc2);font-size:12px;margin-left:6px}
+#toast{position:absolute;z-index:2;left:50%;bottom:44px;transform:translate(-50%,12px);background:rgba(24,19,16,.86);border:1px solid var(--line);border-radius:999px;padding:9px 18px;opacity:0;transition:opacity .35s,transform .35s;pointer-events:none;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#result{position:absolute;z-index:3;right:16px;bottom:44px;width:300px;max-height:calc(100% - 120px);overflow-y:auto;background:rgba(24,19,16,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:none}
+#result.show{display:block}
+#result small{color:var(--mute);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+#result .rs{display:flex;align-items:baseline;gap:10px;margin:4px 0 8px}#result .rs b{font-size:38px;font-weight:700;font-variant-numeric:tabular-nums}
+#result .rs span{color:var(--acc2);font-weight:650}#result .rs em{margin-left:auto;font-style:normal;color:var(--mute);font-size:13px}
+#result dl{display:grid;grid-template-columns:auto auto;gap:3px 12px;margin:0 0 10px;font-size:13px}#result dt{color:var(--mute)}#result dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+#result ol{list-style:none;margin:0 0 10px;padding:0;border-top:1px solid var(--line)}
+#result li{display:grid;grid-template-columns:22px 1fr auto;gap:0 8px;padding:6px 4px;border-bottom:1px solid var(--line);font-size:13px}
+#result li b{font-variant-numeric:tabular-nums}#result li span{grid-column:2/4;color:var(--mute);font-size:11.5px}
+#result li.me{background:rgba(255,154,79,.13);border-radius:8px}#result li.ref i{color:var(--acc2)}#result li i{font-style:normal}
+#rAgain{width:100%;padding:9px}
+#resX{position:absolute;right:8px;top:6px;background:none;border:0;color:var(--mute);font-size:18px;cursor:pointer;padding:2px 6px}
+#boardBtn{flex:none;padding:8px 12px;font-size:13px}#boardBtn[aria-pressed=true]{border-color:var(--acc);color:var(--acc2)}
+.lvrow{display:flex;gap:8px}
+#heat.hot,#rpm.over{-webkit-appearance:none;appearance:none;background:transparent;opacity:1;cursor:default;animation:pulse 2.4s ease-in-out infinite}
+#heat.hot::-webkit-slider-runnable-track{height:6px;border-radius:9px;background:linear-gradient(90deg,#6e0b04,#e0230e 50%,#ff8a2a 85%,#fff1d0);box-shadow:0 0 10px rgba(255,60,20,.75)}
+#heat.hot::-moz-range-track{height:6px;border-radius:9px;background:linear-gradient(90deg,#6e0b04,#e0230e 50%,#ff8a2a 85%,#fff1d0);box-shadow:0 0 10px rgba(255,60,20,.75)}
+#heat.hot::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;border:0;background:radial-gradient(#fff8e6,#ffb347 55%,#ff3d12);box-shadow:0 0 12px 3px rgba(255,90,30,.85)}
+#heat.hot::-moz-range-thumb{width:18px;height:18px;border-radius:50%;border:0;background:radial-gradient(#fff8e6,#ffb347 55%,#ff3d12);box-shadow:0 0 12px 3px rgba(255,90,30,.85)}
+#rpm.over::-webkit-slider-runnable-track{height:6px;border-radius:9px;background:linear-gradient(90deg,#2a0a4a,#7b2ff7 55%,#c58bff 85%,#f3e6ff);box-shadow:0 0 10px rgba(150,80,255,.75)}
+#rpm.over::-moz-range-track{height:6px;border-radius:9px;background:linear-gradient(90deg,#2a0a4a,#7b2ff7 55%,#c58bff 85%,#f3e6ff);box-shadow:0 0 10px rgba(150,80,255,.75)}
+#rpm.over::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;border:0;background:radial-gradient(#f8f0ff,#b57bff 55%,#6a1fe0);box-shadow:0 0 12px 3px rgba(150,80,255,.85)}
+#rpm.over::-moz-range-thumb{width:18px;height:18px;border-radius:50%;border:0;background:radial-gradient(#f8f0ff,#b57bff 55%,#6a1fe0);box-shadow:0 0 12px 3px rgba(150,80,255,.85)}
+#oHeat.hot,.chip.hot b,.chip.hot i{color:#ff6a2a;text-shadow:0 0 8px rgba(255,80,20,.8)}.chip.hot{border-color:#a8341a}
+#oRpm.over,.chip.over b,.chip.over i{color:#c58bff;text-shadow:0 0 8px rgba(150,80,255,.8)}.chip.over{border-color:#5b2ea0}
+@keyframes pulse{50%{filter:brightness(1.25)}}
+@media (prefers-reduced-motion:reduce){#heat.hot,#rpm.over{animation:none}}
+select{min-width:0;flex:1;width:100%;font:inherit;color:var(--text);background:#2a221d;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+#reviews{position:absolute;z-index:2;left:16px;bottom:44px;width:250px;display:flex;flex-direction:column-reverse;gap:8px;pointer-events:none}
+.rv{background:rgba(24,19,16,.9);border:1px solid var(--line);border-radius:12px;padding:9px 11px;font-size:12.5px;line-height:1.35;animation:rvIn .35s ease-out both;transition:opacity .6s,transform .6s}
+.rv.out{opacity:0;transform:translateX(-12px)}
+.rv header{display:flex;align-items:center;gap:8px;margin-bottom:4px}.rv header small{color:var(--mute);font-size:11px;margin-left:auto}
+.rv .av{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:11px;color:#1b120c;flex:none}
+.rv .st{color:var(--acc2);letter-spacing:1px;font-size:12px}.rv .st s{color:#5a4a3f;text-decoration:none}
+.rv p{margin:0;color:var(--text)}
+@keyframes rvIn{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.rv{animation:none;transition:opacity .3s}.rv.out{transform:none}}
+#hype{position:absolute;z-index:3;left:0;right:0;top:22%;text-align:center;pointer-events:none}
+#hype b{display:inline-block;font-size:44px;font-weight:900;letter-spacing:.02em;color:#fff3e0;-webkit-text-stroke:1px #a8430f;
+  text-shadow:0 0 18px rgba(255,140,50,.9),0 3px 0 #b2470e,0 6px 16px rgba(0,0,0,.6);animation:hype 1.2s ease-out both}
+#hype small{display:block;font-size:20px;font-weight:800;color:var(--acc);letter-spacing:.08em;text-shadow:0 2px 8px rgba(0,0,0,.7);animation:hypeF 1.2s ease-out both}
+@keyframes hype{0%{opacity:0;transform:scale(.4) rotate(-4deg)}12%{opacity:1;transform:scale(1.15) rotate(2deg)}20%{transform:scale(1) translateX(-4px)}26%{transform:translateX(4px)}32%{transform:none}80%{opacity:1}100%{opacity:0;transform:scale(1.06)}}
+@keyframes hypeF{0%{opacity:0}15%{opacity:1}80%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){#hype b{animation:hypeF 1.2s both}}
+#hint{position:absolute;z-index:2;left:0;right:0;bottom:14px;text-align:center;color:var(--mute);font-size:12px;pointer-events:none}
+#panel{width:320px;flex:none;background:var(--panel);border-left:1px solid var(--line);padding:22px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:18px}
+h1{margin:0;font-size:20px;letter-spacing:.01em}
+h1 span{color:var(--acc)}
+.sub{margin:2px 0 0;color:var(--mute);font-size:12.5px}
+.ctl label{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;font-weight:600}
+.ctl output{color:var(--acc2);font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--acc);height:22px;margin:0}
+.row{display:flex;gap:10px}.row button{flex:1}
+button{font:inherit;font-weight:650;color:var(--text);background:#2a221d;border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer;transition:background .2s,transform .12s,border-color .2s,opacity .2s}
+button:hover{background:#342a23}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.primary{background:linear-gradient(180deg,#ff9a4f,#f0701f);border-color:#ffb27a;color:#24130a;font-size:16px;padding:14px}
+button.primary:hover{background:linear-gradient(180deg,#ffab69,#f57b2c)}
+.tog{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#221c18;cursor:pointer;user-select:none}
+.tog span small{display:block;color:var(--mute);font-weight:400;font-size:12px}
+.tog input{position:absolute;opacity:0;pointer-events:none}
+.sw{flex:none;width:42px;height:24px;border-radius:999px;background:#3a302a;position:relative;transition:background .25s}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#d8cabd;transition:transform .25s cubic-bezier(.3,1.4,.5,1),background .25s}
+.tog input:checked+.sw{background:var(--acc)}
+.tog input:checked+.sw::after{transform:translateX(18px);background:#fff}
+.tog input:focus-visible+.sw{outline:2px solid var(--acc2);outline-offset:2px}
+.bar{height:8px;border-radius:99px;background:#2c241f;overflow:hidden}
+.bar div{height:100%;width:0;background:linear-gradient(90deg,#e58b8b,#b7783f 45%,#7a3f17 75%,#2a1a12);transition:width .3s}
+.tog.d3k{border-color:#6b4024;background:linear-gradient(180deg,#2c1f17,#221a15)}
+.tog.d3k>span{font-size:15px}
+#d3kInfo{min-height:2.9em}
+.tog:has(input:disabled){opacity:.5;cursor:not-allowed}
+input[type=range]:disabled{opacity:.5;cursor:not-allowed}
+.foot{margin-top:auto;color:var(--mute);font-size:12px}
+@media (max-width:820px){
+  #app{flex-direction:column}
+  #stage{flex:none;height:54vh;height:54dvh}
+  #panel{width:auto;flex:1;border-left:0;border-top:1px solid var(--line);padding:16px;gap:14px}
+  #hud{left:8px;right:8px;top:8px;gap:4px;flex-wrap:nowrap}
+  .chip .lg{display:none}
+  #scoreChip small{font-size:7.5px;letter-spacing:0}
+  .chip{min-width:0;flex:1;padding:4px 6px;border-radius:9px}.chip b{font-size:13px}.chip small{font-size:9px;letter-spacing:.02em}.chip i{display:none}
+  #panel{gap:10px}
+  #hint{display:none}
+  #hype{top:14%}#hype b{font-size:26px}#hype small{font-size:14px}
+  #reviews{left:8px;right:8px;bottom:8px;width:auto}.rv{padding:6px 9px;font-size:11.5px}
+  #result{left:8px;right:8px;width:auto;bottom:8px;max-height:calc(100% - 64px);padding:10px 12px}#result .rs b{font-size:28px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <div id="hud">
+      <div class="chip"><small>Spin</small><b id="hRpm">0.0</b><i>RPM</i></div>
+      <div class="chip"><small>Heat</small><b id="hHeat">0</b><i id="hHeatMax">/ 10</i></div>
+      <div class="chip"><small>Doneness</small><b id="hDone">0%</b><i id="hDoneL">Raw</i></div>
+      <div class="chip"><small>Slices served</small><b id="hServed">0</b></div>
+      <div class="chip"><small>Beef served</small><b id="hGrams">0 g</b></div>
+      <div class="chip" id="scoreChip"><small><span class="lg">Customer </span>satisfaction</small><b id="hScore">0</b><i id="hAvg"></i></div>
+      <div class="chip"><small>Last slice</small><b id="hCrisp">–</b><i id="hCrispL"></i></div>
+      <div class="chip"><small>Meat left</small><b id="hLeft">100%</b></div>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <div id="reviews" aria-live="polite"></div>
+    <div id="hype" aria-live="polite"></div>
+    <div id="result" role="dialog" aria-label="Result"><button id="resX" aria-label="Close">×</button><small id="rHead">Spit finished</small>
+      <div class="rs"><b id="rScore">0</b><span id="rGrade"></span><em id="rRank"></em></div>
+      <dl id="rStats"></dl><ol id="rBoard"></ol><button id="rAgain">Play again</button></div>
+    <div id="hint">Drag to orbit · scroll to zoom · Space to slice</div>
+  </div>
+  <aside id="panel">
+    <div>
+      <h1>Döner <span>Spit</span></h1>
+      <p class="sub">Roast it, turn it, carve it.</p>
+    </div>
+    <div class="ctl">
+      <label for="level">Level <output id="oLevel">Free play</output></label>
+      <div class="lvrow"><select id="level"><option value="0">Free play</option></select><button id="boardBtn" aria-pressed="false">Leaderboard</button></div>
+    </div>
+    <div class="ctl">
+      <label for="rpm">Spin speed <output id="oRpm">4.0 RPM</output></label>
+      <input id="rpm" type="range" min="0" max="30" step="0.5" value="4">
+    </div>
+    <div class="ctl">
+      <label for="heat">Heat level <output id="oHeat">7</output></label>
+      <input id="heat" type="range" min="0" max="10" step="1" value="7">
+    </div>
+    <div class="ctl">
+      <label for="thk">Slice thickness <output id="oThk">8 mm</output></label>
+      <input id="thk" type="range" min="3" max="15" step="1" value="8">
+    </div>
+    <div class="ctl">
+      <label>Surface doneness <output id="oDone">Raw</output></label>
+      <div class="bar"><div id="doneBar"></div></div>
+    </div>
+    <button id="slice" class="primary">Slice</button>
+    <label class="tog d3k"><span>Döner 3000<small id="d3kInfo">Runs spin, heat and carving for perfect slices</small></span>
+      <input id="d3k" type="checkbox"><i class="sw"></i></label>
+    <label class="tog"><span>Auto-slice<small id="autoInfo">Timed so every slice comes off crispy</small></span>
+      <input id="auto" type="checkbox"><i class="sw"></i></label>
+    <label class="tog"><span>Sizzle sound<small>Gets louder with the heat</small></span>
+      <input id="snd" type="checkbox"><i class="sw"></i></label>
+    <div class="row">
+      <button id="pause">Pause</button>
+      <button id="reset">Reset</button>
+    </div>
+    <p class="foot">The side facing the burner browns first. Fresh meat under a slice is rawer, so thick slices need more time. Customer satisfaction = slices served × success rate × 10 × speed multiplier − 1 point per second. A slice 95–99 % done through and through is a full success; thick, raw or burnt ones count less or below zero.</p>
+  </aside>
+</div>
+<script>
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+const canvas=$('c');
+const gl=canvas.getContext('webgl',{antialias:true,alpha:false,powerPreference:'high-performance'});
+const toastEl=$('toast');
+let toastTimer=0;
+function toast(msg,sticky){toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(toastTimer);if(!sticky)toastTimer=setTimeout(()=>toastEl.classList.remove('show'),2600);}
+function untoast(){clearTimeout(toastTimer);toastEl.classList.remove('show');}
+if(!gl){toast('WebGL is not available in this browser.',true);return;}
+
+/* ---------- math ---------- */
+const TAU=Math.PI*2;
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lerp=(a,b,t)=>a+(b-a)*t;
+const sstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+const damp=(rate,dt)=>1-Math.exp(-rate*dt);
+const wrap=a=>a-TAU*Math.round(a/TAU);
+const rnd=(a=1,b)=>b===undefined?Math.random()*a:a+Math.random()*(b-a);
+function hex(h){const n=parseInt(h.slice(1),16);return [((n>>16)&255)/255,((n>>8)&255)/255,(n&255)/255].map(v=>Math.pow(v,2.2));}
+function persp(fovy,asp,n,f){const t=1/Math.tan(fovy/2);return new Float32Array([t/asp,0,0,0,0,t,0,0,0,0,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0]);}
+function lookAt(e,c){let zx=e[0]-c[0],zy=e[1]-c[1],zz=e[2]-c[2];let l=Math.hypot(zx,zy,zz);zx/=l;zy/=l;zz/=l;
+  let xx=zz,xy=0,xz=-zx;l=Math.hypot(xx,xz);xx/=l;xz/=l; // cross(up,z), up=(0,1,0)
+  const yx=zy*xz-zz*xy,yy=zz*xx-zx*xz,yz=zx*xy-zy*xx;
+  return new Float32Array([xx,yx,zx,0,xy,yy,zy,0,xz,yz,zz,0,-(xx*e[0]+xy*e[1]+xz*e[2]),-(yx*e[0]+yy*e[1]+yz*e[2]),-(zx*e[0]+zy*e[1]+zz*e[2]),1]);}
+function mul4(a,b){const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
+function m3(a,b){const o=new Array(9);for(let r=0;r<3;r++)for(let c=0;c<3;c++)o[r*3+c]=a[r*3]*b[c]+a[r*3+1]*b[3+c]+a[r*3+2]*b[6+c];return o;}
+// Model transform T * Ry * Rx * Rz * S. Ry maps (cos t,0,sin t) forward by +angle.
+function xf(tx,ty,tz,rx=0,ry=0,rz=0,sx=1,sy=sx,sz=sx){
+  const cx=Math.cos(rx),sX=Math.sin(rx),cy=Math.cos(ry),sY=Math.sin(ry),cz=Math.cos(rz),sZ=Math.sin(rz);
+  const R=m3([cy,0,-sY,0,1,0,sY,0,cy],m3([1,0,0,0,cx,-sX,0,sX,cx],[cz,-sZ,0,sZ,cz,0,0,0,1]));
+  const S=[sx,sy,sz],m=new Float32Array(16),n=new Float32Array(9);
+  for(let c=0;c<3;c++)for(let r=0;r<3;r++){m[c*4+r]=R[r*3+c]*S[c];n[c*3+r]=R[r*3+c]/S[c];}
+  m[12]=tx;m[13]=ty;m[14]=tz;m[15]=1;return {m,n};
+}
+
+/* ---------- shaders ---------- */
+const PREC='#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
+const LIGHT=`
+uniform vec3 uCam,uHeatPos,uHeatCol;uniform vec2 uHeatY;
+float hdK=1.;                                                   // share of burner light taken as diffuse (metal: little)
+vec3 lit(vec3 base,vec3 N,vec3 P,float spec,float shin){
+  vec3 V=normalize(uCam-P);
+  if(dot(N,V)<-0.2)N=-N;
+  vec3 L=normalize(vec3(0.5,0.85,0.6));
+  float nl=max(dot(N,L),0.);
+  vec3 amb=mix(vec3(0.11,0.09,0.085),vec3(0.34,0.33,0.36),N.y*.5+.5);
+  vec3 c=base*(amb+vec3(1.,.95,.88)*nl*.95);
+  c+=vec3(1.,.96,.9)*spec*pow(max(dot(N,normalize(L+V)),0.),shin)*nl;
+  vec3 hd=vec3(uHeatPos.x,clamp(P.y,uHeatY.x,uHeatY.y),uHeatPos.z)-P;
+  float d2=dot(hd,hd)+1e-4;vec3 Lh=hd*inversesqrt(d2);
+  float hl=max(dot(N,Lh),0.)/(1.+d2*2.2);
+  c+=base*uHeatCol*hl*2.4*hdK;
+  c+=uHeatCol*spec*pow(max(dot(N,normalize(Lh+V)),0.),shin)*hl*1.2;
+  return c;
+}
+vec3 tone(vec3 c){c=1.-exp(-c*1.55);return pow(c,vec3(1./2.2));}
+`;
+const NOISE=`
+float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*noise(p);p=p*2.03+11.3;a*=.5;}return s;}
+vec3 ramp(float d){
+  vec3 c=mix(vec3(.82,.37,.37),vec3(.70,.49,.38),smoothstep(0.,.35,d));
+  c=mix(c,vec3(.72,.45,.19),smoothstep(.3,.75,d));             // golden
+  c=mix(c,vec3(.40,.19,.075),smoothstep(.75,1.05,d));           // crisp brown
+  return mix(c,vec3(.07,.05,.04),smoothstep(1.05,1.35,d));
+}
+`;
+const ENV=`
+float envHeat=1.,studio=0.,burnSharp=0.;                        // burner glow a surface mirrors; studio: softbox + horizon
+vec3 env(vec3 R){
+  vec3 c=mix(vec3(.03,.028,.026),vec3(.40,.38,.36),smoothstep(-.25,.7,R.y));
+  c+=vec3(1.,.96,.9)*pow(max(dot(R,normalize(vec3(.5,.85,.6))),0.),24.)*1.6;
+  c+=uHeatCol*pow(max(dot(R,normalize(vec3(uHeatPos.x,.3,uHeatPos.z))),0.),3.)*.9*envHeat;
+  c+=studio*(vec3(.85,.88,.93)*smoothstep(.15,.6,R.y)*.75+vec3(.42,.47,.53)*pow(1.-abs(R.y),10.)*.9);
+  c+=uHeatCol*pow(max(dot(R,normalize(vec3(uHeatPos.x,.15,uHeatPos.z))),0.),24.)*2.5*burnSharp;   // the burner, mirrored
+  return c;
+}
+`;
+// grate hole lattice in the plate's own metres (q), 5 cm pitch, kept clear of a 3 cm border
+// a hole is cut open only where it spans a few pixels; smaller ones are shaded as dark dots, so no far-off sparkle
+const HOLES=`const float HOLE=.26;float holeR(vec2 q,vec2 sz){vec2 e=sz*.5-abs(q);return min(e.x,e.y)<.03?1.:length(fract(q/.05)-.5);}
+bool openHole(float r){
+#ifdef GL_OES_standard_derivatives
+  return r<HOLE&&fwidth(r)<.07;
+#else
+  return r<HOLE;
+#endif
+}
+`;
+const EXT=gl.getExtension('OES_standard_derivatives')?'#extension GL_OES_standard_derivatives : enable\n':'';
+const VS=`attribute vec3 aPos;attribute vec3 aNor;uniform mat4 uVP,uM;uniform mat3 uN;varying vec3 vW,vN,vObj,vNo,vS;
+void main(){vec4 w=uM*vec4(aPos,1.);vW=w.xyz;vN=uN*aNor;vObj=aPos;vNo=aNor;vS=vec3(length(uM[0].xyz),length(uM[1].xyz),length(uM[2].xyz));gl_Position=uVP*w;}`;
+// uMat: 0 plain, 1 brushed metal, 2 studio floor, 3 glazed, 5 mottled, 6 backdrop, 7 meat shaving, 8 radiant burner face, 9 perforated steel, 10 sump lining, 11 polished steel
+const FS=EXT+PREC+`uniform vec3 uCol,uEmis,uBlobA,uBlobB,uBg;uniform float uSpec,uShin,uMat;uniform vec2 uPar;varying vec3 vW,vN,vObj,vNo,vS;`+HOLES+LIGHT+NOISE+ENV+`
+float brushed(){vec3 L=vObj*vS;                                // object-space metres, streaks along the longest axis
+  vec3 m=vS.x>=vS.y&&vS.x>=vS.z?vec3(1,0,0):vS.y>=vS.z?vec3(0,1,0):vec3(0,0,1),f=mix(vec3(900.),vec3(14.),m);
+  return noise(L*f)*.6+noise(L*f*2.3+7.)*.4;}
+void main(){
+  if(uMat>5.5&&uMat<6.5){gl_FragColor=vec4(uBg*(1.25-.6*smoothstep(0.,5.,vW.y)),1.);return;}   // backdrop
+  vec3 N=normalize(vN),V=normalize(uCam-vW);
+  if(dot(N,V)<-0.2)N=-N;
+  vec3 base=uCol,emis=uEmis,tint=vec3(1.);float spec=uSpec,shin=uShin,refl=0.,ao=1.,fade=0.;
+  if(uMat<.5){
+  }else if(uMat<1.5){                                        // brushed metal: fine grain along the part's long axis
+    float s=brushed(),st=step(.2,uCol.r);
+    // anodised black or steel: the grain is a fine sheen in the reflection only (no colour streaks), the burner shows
+    // as a sharp reflected highlight rather than a warm diffuse wash
+    base*=mix(.42,.22,st);refl=mix(.42,.8,st);tint=mix(vec3(.62,.64,.68),vec3(.82,.88,.95),st);
+    hdK=mix(.12,.08,st);envHeat=.12;burnSharp=mix(.35,.6,st);spec*=1.2;
+    N=normalize(N+vec3(0.,(s-.5)*.015,0.));
+  }else if(uMat<2.5){
+    base=uCol*(1.+1.3*exp(-dot(vW.xz,vW.xz)/5.))*(.94+.12*noise(vW*vec3(40.,1.,40.)));
+    spec=.12;shin=20.;fade=1.;
+    vec2 a=vW.xz-uBlobA.xy,b=vW.xz-uBlobB.xy;
+    ao=clamp(1.-.62*exp(-dot(a,a)/(uBlobA.z*uBlobA.z))-.5*exp(-dot(b,b)/(uBlobB.z*uBlobB.z)),.15,1.);
+  }else if(uMat<3.5){
+    refl=.05;
+  }else if(uMat<4.5){
+    float b=fbm(vObj*vec3(5.,1.,5.)+3.),s=noise(vObj*vec3(24.,1.,24.));
+    base=mix(base,base*vec3(.42,.26,.14),smoothstep(.5,.72,b)*.85)*(.8+.35*s);
+  }else if(uMat<5.5){
+    base*=.7+.6*fbm(vObj*5.+uPar.y);refl=.04;
+  }else if(uMat<6.5){
+  }else if(uMat<7.5){
+    // a shaving keeps the doneness it was cut at (uPar.x: the removed surface's) on its seared face and, by the
+    // penetration law, d e^(-thk/PEN) on its inner face (packed in uPar.y as floor(ratio*100)*100 + seed); the same ramp
+    // and noise spread as the meat, so the pile shows what was served
+    float sd=mod(uPar.y,100.),ratio=floor(uPar.y/100.)/100.;
+    float n=fbm(vObj*vec3(9.,30.,14.)+sd),m=noise(vObj*vec3(40.,90.,60.)+sd);
+    float crust=smoothstep(-.1,.4,vNo.y);
+    float d=uPar.x*(.9+.2*n)*mix(ratio,1.,crust);
+    base=ramp(clamp(d,0.,1.35));
+    base=mix(base,mix(vec3(.95,.84,.78),vec3(.8,.55,.25),smoothstep(.2,.8,d)),smoothstep(.62,.85,m)*.5);
+    base=mix(base,vec3(.06,.035,.025),smoothstep(.7,.92,m)*smoothstep(.6,1.,d)*crust*.6);
+    base=pow(base,vec3(2.2));spec=.45;shin=30.;
+  }else if(uMat<8.5){
+    {                                                           // radiant face behind a fine diamond mesh
+      vec2 g=vec2(vObj.z*.7,vObj.y*1.62)/.022;g=vec2(g.x+g.y,g.x-g.y)*.7071;
+      vec2 f=abs(fract(g)-.5);
+      float wire=smoothstep(.36,.44,max(f.x,f.y));
+      float hot=.8+.35*fbm(vec3(vObj.z*5.,vObj.y*9.,2.));
+      float edge=smoothstep(.5,.44,abs(vObj.z))*smoothstep(.5,.47,abs(vObj.y));
+      base=mix(vec3(.10,.07,.06),vec3(.07),wire);
+      emis*=hot*mix(.35,1.,edge)*(1.-.88*wire);
+      spec=mix(.1,.7,wire);shin=40.;
+    }
+  }else if(uMat<9.5){                                         // punched sheet: real holes, a dark rim, the underside
+    float s=brushed();                                         // seen through a hole reads as its wall
+    base*=.42;refl=.42;tint=vec3(.62,.64,.68);hdK=.12;envHeat=.12;burnSharp=.35;
+    if(abs(vNo.y)>.9){float r=holeR(vObj.xz*uPar,uPar);if(openHole(r))discard;
+      if(vNo.y<0.){base*=.25;refl*=.3;}else{float e=smoothstep(HOLE+.07,HOLE,r);base*=1.-.85*e;refl*=1.-.85*e;}}
+  }else if(uMat<10.5){                                        // sump lining: darker with depth, glossy fat on the floor
+    base*=mix(.06,.7,smoothstep(-.14,.06,vW.y));refl=vW.y<-.13?.14:.03;
+  }else{                                                      // polished steel (blade): nearly all mirror, fine grind
+    // no grain noise: the face is bent slightly across its height, so reflections run along it as bands that move
+    // with the camera and the stroke; the ground edge is a narrow bevel turned up to the light
+    float edge=step(.7,uCol.r);
+    base*=.05;refl=mix(.9,.96,edge);tint=mix(vec3(.86,.9,.95),vec3(1.1,1.12,1.15),edge);hdK=.05;envHeat=.3;studio=1.;burnSharp=1.;
+    spec=mix(2.5,4.,edge);shin=mix(260.,120.,edge);
+    if(abs(vNo.y)<.5)N=normalize(N+vec3(0.,vObj.y*16.+.7*edge,0.));
+  }
+  vec3 c=lit(base,N,vW,spec,shin);
+  if(refl>0.){float fr=refl+(1.-refl)*pow(1.-max(dot(N,V),0.),5.)*.7;c=mix(c,env(reflect(-V,N))*tint,fr);}
+  c=tone(c*ao+emis);
+  if(fade>.5)c=mix(c,uBg*1.25,smoothstep(3.,8.4,length(vW.xz)));
+  gl_FragColor=vec4(c,1.);
+}`;
+const MVS=`attribute vec3 aPos;attribute vec3 aNor;attribute float aDone;uniform mat4 uVP,uM;uniform mat3 uN;varying vec3 vW,vN,vObj;varying float vDone;
+void main(){vec4 w=uM*vec4(aPos,1.);vW=w.xyz;vN=uN*aNor;vObj=aPos;vDone=aDone;gl_Position=uVP*w;}`;
+const MFS=PREC+`varying vec3 vW,vN,vObj;varying float vDone;uniform float uCap;`+LIGHT+NOISE+`
+void main(){
+  vec3 q=vObj;
+  if(uCap>.5)q=vec3(vObj.x,1.87,vObj.z);                          // caps: one slab, seen from its face
+  float warp=fbm(q*vec3(2.5,6.,2.5));
+  float ly=q.y*15.+warp*2.4,lf=fract(ly),lid=floor(ly);          // irregular stacked slabs
+  float crev=smoothstep(.7,1.,abs(lf-.5)*2.)*(1.-uCap);           // seam between two slabs
+  float n1=noise(vec3(q.x*7.,lid*3.1,q.z*7.));
+  float n2=noise(q*vec3(28.,60.,28.));
+  float n3=fbm(q*vec3(3.,5.,3.)+7.);
+  float n4=noise(q.zyx*vec3(95.,130.,95.)+3.);
+  float d=clamp(vDone*(.9+.2*n3)+(n1-.5)*.26*smoothstep(.03,.4,vDone)+(n2-.5)*.1,0.,1.4);
+  vec3 base=ramp(d);
+  float fat=max(crev*.8,smoothstep(.62,.85,n1)*mix(.7,.18,uCap));  // fat seams and marbling (faint on the caps)
+  vec3 fatc=mix(vec3(.96,.86,.80),vec3(.82,.54,.20),smoothstep(.2,.8,d));
+  fatc=mix(fatc,vec3(.22,.11,.05),smoothstep(.85,1.25,d));
+  base=mix(base,fatc,fat*.55);
+  base=mix(base,vec3(.06,.035,.025),smoothstep(.62,.9,n4)*smoothstep(.55,1.,d)*.7*(1.-uCap));   // charred speckle
+  base*=1.-.4*crev;
+  base=pow(base,vec3(2.2));
+  vec3 N=normalize(normalize(vN)+vec3((n2-.5)*.5,(lf-.5)*crev*1.7+(n4-.5)*.3,(n4-.5)*.5));
+  // USER-APPROVED GREASE SHEEN (criterion 68): juicy, the speckled n4 specular strength and shininess, lit() with the
+  // burner light; keep these three lines as they are
+  float juicy=smoothstep(.15,.7,d)*(1.-smoothstep(1.05,1.35,d));
+  gl_FragColor=vec4(tone(lit(base,N,vW,(.1+.6*juicy)*(.5+n4),mix(12.,56.,juicy))),1.);
+}`;
+// depth pre-pass: distance from the camera packed into RGBA, read back by the volume pass
+const DEPTH=`float v=min(length(vW-uCam)/40.,.999);vec4 e=fract(v*vec4(1.,255.,65025.,16581375.));
+  e-=e.yzww*vec4(1./255.,1./255.,1./255.,0.);gl_FragColor=e;`;
+const DFS=PREC+`uniform vec3 uCam;varying vec3 vW;void main(){`+DEPTH+`}`;
+const DFS0=EXT+PREC+`uniform vec3 uCam;uniform float uMat;uniform vec2 uPar;varying vec3 vW,vObj,vNo;`+HOLES+`
+void main(){if(uMat>8.5&&uMat<9.5&&abs(vNo.y)>.9&&openHole(holeR(vObj.xz*uPar,uPar)))discard;`+DEPTH+`}`;
+// volumetric pass: march each view ray through the air up to the scene depth, accumulating burner light
+// scattered by a thin haze and by the steam rising off the meat. The meat shadows the burner.
+const VVS=`attribute vec3 aPos;void main(){gl_Position=vec4(aPos.xy,0.,1.);}`;
+const VFS=PREC+`uniform sampler2D uDepth;uniform vec2 uRes,uTan;uniform vec3 uCam,uR,uU,uF,uHeatCol;uniform float uT,uSteam;uniform vec4 uBurn,uMeat;`+NOISE+`
+float meatR(float y){float k=(y-uMeat.z)/(uMeat.w-uMeat.z);return (k<0.||k>1.)?0.:mix(uMeat.x,uMeat.y,k);}
+void main(){
+  vec2 uv=gl_FragCoord.xy/uRes;
+  vec3 rd=normalize(uF+uR*(uv.x*2.-1.)*uTan.x+uU*(uv.y*2.-1.)*uTan.y);
+  float tS=dot(texture2D(uDepth,uv),vec4(1.,1./255.,1./65025.,1./16581375.))*40.;
+  vec3 inv=1./rd,ta=(vec3(-1.6,.02,-1.4)-uCam)*inv,tb=(vec3(1.3,3.3,1.4)-uCam)*inv,tn=min(ta,tb),tf=max(ta,tb);
+  float t0=max(max(tn.x,tn.y),max(tn.z,0.)),t1=min(min(tf.x,tf.y),min(tf.z,tS));
+  if(t1<=t0){gl_FragColor=vec4(0.,0.,0.,1.);return;}
+  float dt=(t1-t0)/24.,jit=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  vec2 hd=uBurn.xy,ht=vec2(-hd.y,hd.x);
+  vec3 acc=vec3(0.);float tr=1.;
+  for(int i=0;i<24;i++){
+    vec3 p=uCam+rd*(t0+(float(i)+jit)*dt);
+    float rr=length(p.xz),R=meatR(p.y),top=max(p.y-uMeat.w,0.),Rp=uMeat.y*.9+top*.3;
+    float env=p.y<uMeat.z?0.:(top>0.?exp(-rr*rr/(Rp*Rp))*exp(-top*.9):exp(-max(rr-R,0.)*8.)*mix(.25,1.,(p.y-uMeat.z)/(uMeat.w-uMeat.z)));
+    vec3 q=p;q.xz+=.07*vec2(sin(p.y*3.1+uT*.7),cos(p.y*2.7-uT*.6));
+    float n=noise(vec3(q.x*3.2,q.y*2.3-uT*.95,q.z*3.2))*.65+noise(q*7.5-vec3(0.,uT*1.7,0.))*.35;
+    float steam=env*smoothstep(.38,.8,n)*uSteam*1.6;
+    float d=dot(p.xz,hd);
+    vec2 bx=hd*uBurn.z+ht*clamp(dot(p.xz,ht),-uBurn.w,uBurn.w);
+    vec3 b=vec3(bx.x,clamp(p.y,.35,1.9),bx.y),lv=b-p;
+    float l2=dot(lv,lv)+1e-3,cosE=max(uBurn.z-d,0.)*inversesqrt(l2);
+    vec2 a=p.xz,ba=b.xz-p.xz;float h=clamp(dot(-a,ba)/max(dot(ba,ba),1e-4),0.,1.);
+    float Rs=meatR(mix(p.y,b.y,h)),sh=Rs>0.?smoothstep(Rs*.9,Rs*1.15,length(a+ba*h)):1.;
+    vec3 L=uHeatCol*cosE*sh/(.18+l2*2.2);
+    acc+=tr*(L*(.028+steam)*1.1+vec3(.42,.47,.54)*steam*.55)*dt;
+    tr*=exp(-steam*dt*2.2);
+  }
+  gl_FragColor=vec4(acc,tr);
+}`;
+function program(vs,fs,attrs){
+  const p=gl.createProgram();
+  for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
+    const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p,s);
+  }
+  attrs.forEach((a,i)=>gl.bindAttribLocation(p,i,a));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+  const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+  for(let i=0;i<n;i++){const name=gl.getActiveUniform(p,i).name;u[name]=gl.getUniformLocation(p,name);}
+  return {p,u};
+}
+const P0=program(VS,FS,['aPos','aNor']);
+const P1=program(MVS,MFS,['aPos','aNor','aDone']);
+const D0=program(VS,DFS0,['aPos','aNor']);
+const D1=program(MVS,DFS,['aPos','aNor','aDone']);
+const P4=program(VVS,VFS,['aPos']);
+const P5=program(VVS,PREC+`uniform sampler2D uTex;uniform vec2 uRes;void main(){gl_FragColor=texture2D(uTex,gl_FragCoord.xy/uRes);}`,['aPos']);
+
+/* ---------- meshes ---------- */
+function mesh(v,idx){const m={vbo:gl.createBuffer(),ibo:gl.createBuffer(),count:idx.length};
+  gl.bindBuffer(gl.ARRAY_BUFFER,m.vbo);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(idx),gl.STATIC_DRAW);return m;}
+// Surface of revolution. Profile [r,y] runs bottom -> outside -> top; repeat a point for a hard edge.
+function lathe(pts,seg=40){
+  const v=[],idx=[],n=pts.length;
+  for(let k=0;k<n;k++){
+    let nx=0,ny=0;
+    for(const [a,b] of [[k-1,k],[k,k+1]]){if(a<0||b>=n)continue;const dr=pts[b][0]-pts[a][0],dy=pts[b][1]-pts[a][1],l=Math.hypot(dr,dy);if(l>1e-6){nx+=dy/l;ny-=dr/l;}}
+    const l=Math.hypot(nx,ny)||1;nx/=l;ny/=l;
+    for(let i=0;i<=seg;i++){const a=i/seg*TAU,c=Math.cos(a),s=Math.sin(a);v.push(pts[k][0]*c,pts[k][1],pts[k][0]*s,nx*c,ny,nx*s);}
+  }
+  for(let k=0;k<n-1;k++)for(let i=0;i<seg;i++){const a=k*(seg+1)+i,b=a+1,c=a+seg+1,d=c+1;idx.push(a,c,b,b,c,d);}
+  return mesh(v,idx);
+}
+function flat(tris){const v=[],idx=[];
+  for(let i=0;i<tris.length;i+=9){const a=tris.slice(i,i+3),b=tris.slice(i+3,i+6),c=tris.slice(i+6,i+9);
+    const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],wx=c[0]-a[0],wy=c[1]-a[1],wz=c[2]-a[2];
+    let nx=uy*wz-uz*wy,ny=uz*wx-ux*wz,nz=ux*wy-uy*wx;const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;
+    for(const p of [a,b,c])v.push(p[0],p[1],p[2],nx,ny,nz);idx.push(i/3,i/3+1,i/3+2);}
+  return mesh(v,idx);}
+function quad(t,a,b,c,d){t.push(...a,...b,...c,...a,...c,...d);}
+function boxMesh(){const t=[],h=.5,p=(x,y,z)=>[x*h,y*h,z*h];
+  quad(t,p(1,-1,-1),p(1,1,-1),p(1,1,1),p(1,-1,1));quad(t,p(-1,-1,1),p(-1,1,1),p(-1,1,-1),p(-1,-1,-1));
+  quad(t,p(-1,1,-1),p(-1,1,1),p(1,1,1),p(1,1,-1));quad(t,p(-1,-1,1),p(-1,-1,-1),p(1,-1,-1),p(1,-1,1));
+  quad(t,p(-1,-1,1),p(1,-1,1),p(1,1,1),p(-1,1,1));quad(t,p(1,-1,-1),p(-1,-1,-1),p(-1,1,-1),p(1,1,-1));
+  return flat(t);}
+const SLAB_T=0.03;
+// A curled strip of shaved meat: unit length along X, unit width along Z.
+function slabMesh(){const t=[],segs=8,arc=1.25,R=1/arc,rows=[];
+  for(let s=0;s<=segs;s++){const u=s/segs,ph=(u-.5)*arc,nx=Math.sin(ph),ny=Math.cos(ph),cx=R*nx,cy=R*(ny-1);
+    const w=.5*(.62+.38*Math.sin(Math.PI*u))*(1+.16*Math.sin(u*17.3)),h=SLAB_T/2,zo=.06*Math.sin(u*9.1);
+    rows.push([[cx+nx*h,cy+ny*h,-w+zo],[cx+nx*h,cy+ny*h,w+zo],[cx-nx*h,cy-ny*h,w+zo],[cx-nx*h,cy-ny*h,-w+zo]]);}
+  for(let s=0;s<segs;s++){const a=rows[s],b=rows[s+1];
+    quad(t,a[0],a[1],b[1],b[0]);quad(t,a[3],b[3],b[2],a[2]);quad(t,a[1],a[2],b[2],b[1]);quad(t,a[0],b[0],b[3],a[3]);}
+  quad(t,rows[0][0],rows[0][3],rows[0][2],rows[0][1]);quad(t,rows[segs][0],rows[segs][1],rows[segs][2],rows[segs][3]);
+  return flat(t);}
+function latheTris(pts,seg){const t=[],P=(k,i)=>{const a=i/seg*TAU;return [pts[k][0]*Math.cos(a),pts[k][1],pts[k][0]*Math.sin(a)];};
+  for(let k=0;k<pts.length-1;k++)for(let i=0;i<seg;i++)quad(t,P(k,i),P(k+1,i),P(k+1,i+1),P(k,i+1));return t;}
+const circ=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n));
+// Slicing blade, in the knife frame: x across the blade (towards the spit is -x), y up from the knife height, z along
+// the cutting span t. The straight cutting edge runs the whole span the cut model uses, t = BLADE_A..BLADE_B, at the
+// bottom (the blade cuts on its way down); the spine runs level from the heel, then sweeps down to meet the edge in a
+// point at the free end. Cross-section: a flat-ground wedge, 1.8 mm at the spine and 0.9 mm at the shoulder of a 3 mm
+// edge bevel; a short tang at the heel goes into the clamp. Two meshes: the faces and the bevel (brighter grind).
+function knifeMeshes(){const body=[],bev=[],YE=-.034,YS=.032,BV=.012,n=14,cols=[];
+  for(let c=0;c<=n;c++){const z=BLADE_A+(BLADE_B-BLADE_A)*c/n,u=clamp((z-.2)/(BLADE_B-.2),0,1);
+    const ys=lerp(YS,YE+.002,Math.pow(u,1.6)),yb=Math.min(YE+BV,ys-.001),a=lerp(.0036,.0014,u),b=a*.5;
+    cols.push([[-a,ys,z],[-b,yb,z],[0,YE,z],[b,yb,z],[a,ys,z]]);}
+  for(let c=0;c<n;c++){const p=cols[c],q=cols[c+1];
+    quad(body,p[0],q[0],q[1],p[1]);quad(body,p[3],q[3],q[4],p[4]);quad(body,p[4],q[4],q[0],p[0]);
+    quad(bev,p[1],q[1],q[2],p[2]);quad(bev,p[2],q[2],q[3],p[3]);}
+  const h=cols[0];quad(body,h[0],h[1],h[3],h[4]);quad(bev,h[1],h[2],h[2],h[3]);          // heel
+  const z0=BLADE_A,zt=z0-.06;quad(body,[-.0036,.012,zt],[-.0036,.012,z0],[-.0036,-.016,z0],[-.0036,-.016,zt]);  // tang
+  quad(body,[.0036,.012,z0],[.0036,.012,zt],[.0036,-.016,zt],[.0036,-.016,z0]);
+  return [flat(body),flat(bev)];}
+let KNIFE=null;                                 // built on first draw (needs BLADE_A/B)
+const M={
+  box:boxMesh(),slab:slabMesh(),
+  sphere:lathe(circ(18,t=>{const p=(t-.5)*Math.PI;return [Math.cos(p),Math.sin(p)];}),28),
+  cyl:lathe([[0,0],[1,0],[1,0],[1,1],[1,1],[0,1]],36),
+  torus:lathe(circ(12,t=>[1+.16*Math.cos(t*TAU),.16*Math.sin(t*TAU)]),32),
+  tray:flat(latheTris([[0,0],[.78,0],[.8,.075],[.765,.075],[.745,.028],[0,.028]],8)),
+  plate:lathe([[0,0],[.3,0],[.3,0],[.5,.05],[.51,.058],[.5,.066],[.31,.024],[.31,.024],[0,.022]],56),
+  floor:flat((()=>{const t=[],s=14;quad(t,[-s,0,-s],[-s,0,s],[s,0,s],[s,0,-s]);return t;})())
+};
+
+M.fs=mesh([-1,-1,0,0,0,0, 1,-1,0,0,0,0, 1,1,0,0,0,0, -1,1,0,0,0,0],[0,1,2,0,2,3]);
+
+/* ---------- scene constants ---------- */
+const NS=256,NH=96,Y0=0.31,Y1=1.9,DY=(Y1-Y0)/NH,RMIN=0.017,ROD=0.022,BURN_D=.955;
+const KA=Math.atan2(0.6,0.8),HA=Math.atan2(-0.30,-0.92);           // knife side, heater side
+const KD=[Math.cos(KA),Math.sin(KA)],HD=[Math.cos(HA),Math.sin(HA)];
+const PEN=0.08,MM=1/250;   // penetration: the meat x below a surface of doneness d is d e^(-x/PEN), PEN = 20 mm
+const BG=[24/255,34/255,42/255],FLOORC=[.008,.0125,.017];
+const COS=new Float32Array(NS),SIN=new Float32Array(NS);
+for(let i=0;i<NS;i++){COS[i]=Math.cos(i/NS*TAU);SIN[i]=Math.sin(i/NS*TAU);}
+const ringY=j=>Y0+j*DY;
+
+/* ---------- state ---------- */
+const rad=new Float32Array((NH+1)*NS),don=new Float32Array((NH+1)*NS),jit=new Float32Array((NH+1)*NS),rt=new Float32Array((NH+1)*NS);
+// The two end faces keep their own doneness, on fixed radii (CK+1 rings from the rod out to RCAP) by the same angular
+// cells: a side cut only trims them, it never changes what they hold.
+const CK=12,RCAP=.46,capT=new Float32Array((CK+1)*NS),capB=new Float32Array((CK+1)*NS);
+const capRb=b=>RMIN+b*(RCAP-RMIN)/CK;
+// Ridge effect: a cell on a convex edge between two cut faces takes heat through both faces, so it cooks faster than
+// a cell on a flat face (it also sits further out, closer to the burner, through the gap law). rt = jit * (1 + 0.8 e),
+// e = how sharp the edge is, from the angular second difference of the radius (a round cone or a flat face give ~0).
+function ridges(){for(let j=1;j<NH;j++){const o=j*NS;for(let i=0;i<NS;i++){const k=o+i;
+  const cv=rad[k]-.5*(rad[o+(i+1)%NS]+rad[o+(i+NS-1)%NS]);rt[k]=jit[k]*(1+.8*clamp((cv-.0008)/.004,0,1));}}
+  for(const j of [0,NH])for(let i=0;i<NS;i++)rt[j*NS+i]=jit[j*NS+i];}
+// Beef served: the mass the blade has taken. A cell spans 2pi/NS of a ring DY high, so taking it from radius r0 to r1
+// removes (r0^2 - r1^2)/2 * 2pi/NS * DY of volume (only meat outside the rod counts, as in volume()); one scene unit is
+// 0.25 m (MM = 1/250 per mm), so a unit^3 is 15 625 cm^3, at 1.05 g/cm^3.
+const GPV=Math.PI/NS*DY*15625*1.05,meatG=r=>Math.max(0,r*r-ROD*ROD)*GPV;
+let grams=0;
+// Score. A slice's doneness is volumetric: the meat x below a cell's surface (doneness d) is d e^(-x/PEN), so a slab
+// cut rem deep spans d .. d e^(-rem/PEN). Each served stroke is integrated over its removed volume (every cell, four
+// Gauss-Legendre depths): the readout is the mass-weighted mean doneness, its success s the mass-weighted mean of q:
+//   q = 1 for 0.95 <= d <= 0.99; under-done it falls linearly to 0 at d = 0.70 and on at that slope to -1 (d = 0.45);
+//   over-done it falls to 0 at d = 1.10 ("Charred") and on to -1 (d = 1.21). Raw or burnt meat takes points away.
+// A stroke counts as n slices, n = the height it covered / the meat's height (a full-height stroke is one slice).
+// Each slice's points are multiplied by the spin speed at its cut, M(rpm) = 2^((rpm - SPEED_BASE_RPM) / SPEED_DOUBLE_RPM)
+// (x1 at 3 RPM and below, doubling every 9 RPM, x8 at 30 RPM), whatever their sign:
+//   score = max(0, sum 10 s n M(rpm) - TIME_COST elapsed)
+// elapsed: simulated run time, not counted while paused, stopped when the spit is empty. Meat still on the spit and
+// the final scrape of the rod are not scored.
+const TIME_COST=1;                         // points lost per second of run time (the user's rate)
+const SPEED_BASE_RPM=3,SPEED_DOUBLE_RPM=9;
+// above 30 RPM (x8) the multiplier runs geometrically to x15 at 50 RPM, M = 8 (15/8)^((rpm - 30) / 20), and stops there
+const SPEED_TOP_RPM=50,SPEED_TOP_MUL=15;
+const speedMul=rpm=>rpm<=30?Math.pow(2,Math.max(0,rpm-SPEED_BASE_RPM)/SPEED_DOUBLE_RPM):Math.min(SPEED_TOP_MUL,8*Math.pow(SPEED_TOP_MUL/8,(rpm-30)/(SPEED_TOP_RPM-30)));
+// what each level fixes for its run (the slider is locked at that value; heat null: the player's; auto false: auto-slice
+// off and locked, the player slices by hand). Levels 1-10 spin at 3n RPM; Insane spins at 50 RPM and burns at heat 15,
+// 1.5 x the burner power of 10 (sliders stay 0-30 and 0-10, pinned)
+const LEVELS=[null,...Array.from({length:10},(_,i)=>({rpm:3*(i+1),heat:null,auto:false})),{rpm:SPEED_TOP_RPM,heat:15,auto:false,name:'Insane'}];
+const levelAuto=n=>n>0?LEVELS[n].auto:true;
+// the hard limits: 50 RPM and heat 15 exist only in Insane; everywhere else spin <= 30 RPM and heat <= 10. sim() clamps
+// the targets it applies to these, whatever set them (slider, DOM, auto-slice, Döner 3000, a level just left)
+const RPM_MAX=30,HEAT_MAX=10,rpmCap=()=>RUN.level>10?SPEED_TOP_RPM:RPM_MAX,heatCap=()=>RUN.level>10?15:HEAT_MAX;
+const levelRpm=n=>LEVELS[n].rpm,levelHeat=n=>n>0?LEVELS[n].heat:null;
+const levelName=n=>n>0?LEVELS[n].name||'Level '+n:'Free play';
+const quality=d=>d<.95?Math.max(-1,(d-.7)/.25):d>.99?Math.max(-1,(1.1-d)/.11):1;
+const GLX=[.069432,.330009,.669991,.930568],GLW=[.173927,.326073,.326073,.173927];
+// a run: the level (0 free play, n spins at 3n RPM), and whether auto-slice or Döner 3000 carved any of it
+const RUN={level:0,auto:false,d3:false};
+// Döner 3000's customer satisfaction on a full run of this build, per level (0: free play at 10 RPM); a level's board
+// shows it until Döner 3000 has finished a run at that level here
+// (measured on full runs of this build, unattended, warped clock)
+const D3_BASELINE=[1511,142,826,1308,1797,2435,3282,4269,5472,7087,9048,17326];
+// the board: player runs per level (top 10) and Döner 3000's last finished run, under one key. Storage can be blocked
+// (file:// pages, private mode): then this session's runs are kept in memory only
+const STORE_KEY='doner3000.v1';let store=null;
+function loadStore(){if(store)return store;let o=null;
+  try{o=JSON.parse(localStorage.getItem(STORE_KEY)||'null');}catch(e){o=null;}
+  store=o&&typeof o==='object'&&o.levels?o:{levels:{},d3:null};return store;}
+function saveStore(){try{localStorage.setItem(STORE_KEY,JSON.stringify(store));}catch(e){/* in memory for this session */}}
+const SC={pts:0,sum:0,n:0,m:0,band:0,burnt:0,raw:0,el:0,shown:false};
+// the surface doneness at which a slab thk deep scores best (auto-slice and Döner 3000 aim there)
+const crispMemo={};function crispFor(thk){const key=Math.round(thk/MM*10);if(crispMemo[key])return crispMemo[key];
+  let best=-9,bd=.97;for(let d=.9;d<=1.3;d+=.0025){let a=0;for(let k=0;k<4;k++)a+=GLW[k]*quality(d*Math.exp(-GLX[k]*thk/PEN));if(a>best){best=a;bd=d;}}
+  return crispMemo[key]=bd;}
+let vol0=1,rot=0,omega=0,heatAct=0,finished=false,scrape=0,paused=false;
+let slice=null,sinceSlice=9,knifeR=0.5,pieces=[],avgDone=0,meatLeft=1,statT=0,hudT=0;
+const ui={rpm:4,heat:7,thk:8,auto:false,snd:false};
+const cam={yaw:.5,pitch:.24,dist:4.7,ty:.5,tp:.24,td:4.7};
+function volume(){let v=0;for(let j=1;j<NH;j++)for(let i=0;i<NS;i++){const r=rad[j*NS+i];v+=Math.max(0,r*r-ROD*ROD);}return v;}
+function initMeat(){meatDirty=true;
+  const p=[rnd(TAU),rnd(TAU),rnd(TAU),rnd(TAU)];
+  for(let j=0;j<=NH;j++){const t=j/NH,y=t*1.6;
+    let prof=lerp(.25,.405,Math.pow(t,.9))+.02*Math.sin(Math.PI*t);
+    const e=Math.min(j,NH-j);prof*=e===1?.8:e===2?.93:e===3?.985:1;
+    for(let i=0;i<NS;i++){const a=i/NS*TAU,k=j*NS+i;
+      const n=Math.sin(3*a+p[0]+y*5)+.6*Math.sin(5*a+p[1]-y*9)+.35*Math.sin(11*a+p[2]+y*21)+.25*Math.sin(17*a+p[3]-y*33);
+      rad[k]=(j===0||j===NH)?RMIN:prof*(1+.022*n);
+      don[k]=0;
+      jit[k]=.82+.36*(.5+.5*Math.sin(7*a+p[1]+y*13)*Math.sin(4*a-p[2]+y*27));
+    }}
+  capT.fill(0);capB.fill(0);ridges();vol0=volume();
+}
+function resetAll(){grams=0;Object.assign(HY,{streak:0,best:0,count:0,last:''});HY.list.length=0;lastCut=null;$('hype').innerHTML='';RV.list.length=0;RV.next=4;RV.lastText='';$('reviews').innerHTML='';if(RUN.level>0||D3.on)omega=d3Rpm()*TAU/60;   // a level starts at its speed
+  Object.assign(SC,{pts:0,sum:0,n:0,m:0,band:0,burnt:0,raw:0,el:0,shown:false});RUN.auto=ui.auto&&!D3.on;RUN.d3=D3.on;hideBoard();BOARD.final=false;Object.assign(D3,{ph:0,lv:0,round:0,cnt:0,mt:0,info:'',Pl:null,done:0});LAT.N=0;initMeat();pieces=[];hf.fill(0);started=false;plan=null;lastCrisp=-1;roundLeft=0;finished=false;scrape=0;slice=null;sinceSlice=9;meatLeft=1;avgDone=0;untoast();$('slice').disabled=false;refreshHud(true);}
+
+/* ---------- slicing ---------- */
+// The blade is a straight edge of finite length and height, drawn down one straight line a slice thickness
+// below the surface. On every simulation step it removes whatever meat lies beyond its plane on the rings it overlaps,
+// so spin speed, knife travel, slice thickness and blade size together shape the cut face: a flat facet when
+// the spit is still, a twisted one when it turns. Deeper meat is rawer, so the middle of a cut is the pinkest.
+const AP=.14,CUT=.62,RET=.22,BLADE_H=.075,BLADE_A=-.2,BLADE_B=.44,REACH=1.45;
+const knifeYAt=s=>lerp(Y1+.08,Y0-.06,ease(clamp((s.t-AP)/s.ct,0,1)));
+const FW=Math.round(NS/48);
+const cellAt=r0=>((Math.round((KA-r0)/TAU*NS)%NS)+NS)%NS;
+function facingRAt(j,r0){const i=cellAt(r0);let s=0;for(let k=-FW;k<=FW;k++)s+=rad[j*NS+(i+k+NS)%NS];return s/(2*FW+1);}
+// rotation of the spit at the moment a stroke started now would bring the blade to ring j
+function arriveRot(j,ct,r0=rot){const u=clamp((Y1+.08-ringY(j))/(Y1-Y0+.14),0,1),c=u<.5?Math.sqrt(u/2):1-Math.sqrt((1-u)/2);return r0+omega*(AP+c*ct);}
+const facingR=j=>facingRAt(j,rot);
+// Auto-slice schedule. With slice thickness s, cone radius R, spin w (rad/s) and heat H (0..1):
+//   band   = 2*acos(1 - s/R)                 angular width of one flat cut ("slice surface")
+//   N      = ceil(2*pi / (0.92*band))        cut positions round the cone, overlapping so no strip is missed
+//   k      = sum_j r_j k_j / sum_j r_j       surface cooking rate averaged over a turn and over the cut (see heatLaw)
+//   d0     = CRISP * exp(-s / PEN)           doneness of the meat a cut exposes (deeper = rawer)
+//   T      = ln((1.4 - d0) / (1.4 - CRISP)) / k            time for a fresh cut face to reach CRISP
+//   tau    = T / N                           mean interval between strokes; the knife strokes faster if tau is short
+// The N positions are fixed on the meat, 2*pi/N apart, so the cuts tile into a regular twisted prism (the knife
+// travels down while the spit turns). A position can only be cut as it passes the knife, once per turn, so the
+// rule at each pass is: with face doneness d and one more turn adding g = (1.4 - d) * (1 - exp(-k*2*pi/w)),
+// cut now if d + g/2 >= CRISP, d being the doneness of the meat the stroke would take, weighted by the depth it removes
+// from each cell. That is the pass closest to CRISP, so no face is cut pink or left to burn.
+let CRISP=.965;   // the surface target: crispFor(the user's thickness), set every step
+// heatLaw: radiant heat from the burner panel. A surface cell at radius r, world angle th and height y faces the panel
+// with c = max(cos(th - HA), 0) across a gap g = BURN_D - r c. It receives the facing term c^1.5, times the falloff of
+// the panel S(g) = (1 + (g/LP)^2)^-1.5, LP = 0.25 (flat close to the panel, falling like the irradiance of a compact
+// source further out: the 15 cm of extra gap at the narrow bottom of a fresh cone cut its rate by ~40 %), times a mild
+// loss near the panel's top and bottom edges, times 0.8 + 0.4 h (h: 0 at the foot of the cone, 1 at its top) for the
+// hot air rising along the panel, which bathes the upper part more: together E(y). rt = jit times the ridge factor:
+//   d' = 0.34 H^1.3 KR c^1.5 S(g) E(y) rt (1 - d/1.4)
+// KR makes a fresh cone (r ~ 0.33) cook at the old pace. Over a turn c^1.5 S(g) averages to M(r) (table MT), so the
+// turn-averaged rate constant of ring j is  k_j = 0.34 H^1.3 KR M(r_j) E(y_j) / 1.4.  A thick section near the burner
+// cooks faster than a thin one further away: on the tapered cone the wide top browns before the thin bottom.
+const LP=.25,iLP2=1/(LP*LP),EY=new Float32Array(NH+1),MT=new Float32Array(102);
+for(let j=0;j<=NH;j++){const y=ringY(j);EY[j]=(.85+.15*sstep(.25,.45,y)*sstep(2.05,1.85,y))*(.8+.4*j/NH);}
+for(let i=0;i<=101;i++){const r=i*.005;let m=0;
+  for(let a=0;a<720;a++){const c=Math.cos(a/720*TAU);if(c>0){const g=BURN_D-r*c;const q=1+g*g*iLP2;m+=c*Math.sqrt(c)/(q*Math.sqrt(q));}}MT[i]=m/720;}
+const Mr=r=>{const x=clamp(r/.005,0,100.999),i=Math.floor(x);return lerp(MT[i],MT[i+1],x-i);};
+const KR=.2782*(.6+1.2*.33)/Mr(.33);           // the old law: mean of max(cos,0)^1.5 over a turn = 0.2782, times 0.6 + 1.2 r
+let autoTemper=1,missT=0,spiralRot=0,plan=null,started=false,lastCrisp=-1,nextCt=CUT,roundLeft=0;
+function coneR(){let R=0,c=0;for(let j=8;j<NH-7;j+=8){R+=facingR(j);c++;}return R/c;}
+// turn-averaged rate constant at heat h of the meat a cut takes: rings weighted by their facing radius (the volume a cut
+// of even depth takes from them); bare rings are left out
+// burner power at normalised heat h (heat / 10): the curve h^1.3 up to heat 10, then linear, so Insane's heat 15 is
+// exactly 1.5 x heat 10. Every heat-dependent rate (cooking step, kOf, autoPlan, autoTemper, Döner 3000) uses it
+const hPow=h=>h<=1?Math.pow(Math.max(h,0),1.3):h,hInv=p=>p<=1?Math.pow(Math.max(p,0),1/1.3):p;
+function kOf(h){let s=0,w=0;for(let j=4;j<NH-3;j+=4){const r=facingR(j);if(r<RMIN+.004)continue;s+=r*Mr(r)*EY[j];w+=r;}
+  return w?.34*hPow(h)*KR*s/w/1.4:0;}
+// h: heat the plan assumes (the burner's present output unless Döner 3000 plans ahead); T: target doneness
+function autoPlan(thk,h=heatAct,T=CRISP){
+  const R=coneR(),band=2*Math.acos(clamp(1-thk/Math.max(R,thk),0,1)),N=Math.max(3,Math.ceil(TAU/(band*.92)));
+  const k=kOf(h);
+  if(k<1e-5)return null;
+  const d0=T*Math.exp(-thk/PEN),tCook=Math.log((1.4-d0)/(1.4-T))/k;
+  return {N,k,tCook,tau:tCook/N,lattice:TAU/N,ct:clamp(tCook/N-AP-RET-.05,.2,CUT)};
+}
+// state of the face a stroke started now would cut: how much of it has a slice left, and its mean doneness
+// The cut a stroke started at spit angle r0 makes: the blade runs down one straight line, a least-squares fit of the
+// surface that will be under it at each height (the spit keeps turning during the stroke), less a depth that is
+// itself a straight line in y. The depth follows the cooking rate: a ring that cooks faster (thick, near the burner) is
+// cut deeper, so the whole new face needs the same time to come back to T. With n(s) = ln((1.4 - T e^(-s/PEN))/(1.4 - T))
+// the need of a cut s deep, ring j wants n_j = n(thk) k_j / k (k_j its rate, k the mean the plan uses), that is
+// s_j = -PEN ln((1.4 - (1.4 - T) e^(n_j)) / T); the line is fitted to those, weighted by radius.
+function cutLine(thk,ct,T,r0=rot){let sy=0,sr=0,syy=0,syr=0,n=0,kw=0,kb=0;const fr=new Float32Array(NH),ry=new Float32Array(NH);
+  for(let j=1;j<NH;j++){const y=ringY(j),q=arriveRot(j,ct,r0),r=facingRAt(j,q);fr[j]=r;ry[j]=q;if(r<RMIN+.004)continue;
+    sy+=y;sr+=r;syy+=y*y;syr+=y*r;n++;kb+=r*Mr(r)*EY[j];kw+=r;}
+  const den=n*syy-sy*sy,b=n>2&&den>1e-9?(n*syr-sy*sr)/den:0,a=n?(sr-b*sy)/n:RMIN;
+  const n0=Math.log((1.4-T*Math.exp(-thk/PEN))/(1.4-T)),nx=Math.log(1.4/(1.4-T))-.03;kb=kw?kb/kw:1;
+  let w=0,wy=0,ws=0,wyy=0,wys=0;
+  for(let j=1;j<NH;j++){const r=fr[j];if(r<RMIN+.004)continue;const y=ringY(j),nj=Math.min(nx,n0*Mr(r)*EY[j]/kb);
+    const sj=-PEN*Math.log((1.4-(1.4-T)*Math.exp(nj))/T);w+=r;wy+=r*y;ws+=r*sj;wyy+=r*y*y;wys+=r*y*sj;}
+  const dd=w*wyy-wy*wy,tb=w>0&&dd>1e-12?(w*wys-wy*ws)/dd:0,ta=w?(ws-tb*wy)/w:thk;
+  const p=new Float32Array(NH+1);for(let j=0;j<=NH;j++){const y=ringY(j);p[j]=Math.max(RMIN,a+b*y-Math.max(thk*.3,ta+tb*y));}
+  return {p,fr,ry};}
+// state of the face a stroke started at angle r0 would cut: the share of rings with a slice left, and the mean doneness
+// of what it would take, each cell weighted by the depth the cut plane removes from it (as the readout weights)
+const SHW=NS/4-1,STAN=Float32Array.from({length:2*SHW+1},(_,k)=>Math.tan((k-SHW)/NS*TAU));
+function sector(thk,ct=CUT,r0=rot,T=CRISP){let ok=0,sd=0,n=0;const L=cutLine(thk,ct,T,r0);
+  for(let j=1;j<NH;j++){if(L.fr[j]-RMIN>=thk*.5)ok++;const i0=cellAt(L.ry[j]),p=L.p[j];
+    for(let k=-SHW;k<=SHW;k++){const tn=p*STAN[k+SHW];if(tn<BLADE_A||tn>BLADE_B)continue;     // within the blade's reach
+      const c=j*NS+(i0+k+NS)%NS,q=rad[c]-p/COS[(k+NS)%NS];if(q>0){sd+=don[c]*q;n+=q;}}}
+  return {frac:ok/(NH-1),done:n?sd/n:0,vol:n};}
+function startSlice(manual){
+  if(slice||paused)return;
+  if(finished){if(manual)toast('The spit is empty — reset to load a new one.',true);return;}
+  const thk=ui.thk*MM,T=D3.on?D3.T:CRISP,s=sector(thk,CUT,rot,T);
+  if(s.frac<(D3.on?.02:.15)){if(manual)toast(ui.rpm>0?'Nothing to carve on this side yet — let it turn.':'This side is bare — start the spit turning.');return;}
+  const ct=manual?CUT:nextCt;spiralRot=0;started=true;
+  const cut=cutLine(thk,ct,T).p;                      // straight blade line, depth by cooking rate (cutLine)
+  slice={t:0,ct,thk,manual:!!manual,totD:0,totR:0,lastY:null,p:cut,next:NH-1,rem:0,d:0,wid:0,rings:0};
+}
+// Shavings drop into the tray under the knife; a height field makes them stack into a pile.
+const HG=30,HS=1.5/HG,hf=new Float32Array(HG*HG);
+const hfIdx=(x,z)=>clamp(Math.floor((z+.75)/HS),0,HG-1)*HG+clamp(Math.floor((x+.75)/HS),0,HG-1);
+const gauss=()=>(Math.random()+Math.random()+Math.random()-1.5)*1.15;
+function spawnPiece(y,r,done,thick,width,delay,dep=thick){   // dep: the depth the piece was cut from
+  let best=null;
+  for(let c=0;c<4;c++){const a=KA+gauss()*.5,rr=rnd(.37,.54),x=rr*Math.cos(a),z=rr*Math.sin(a),h=hf[hfIdx(x,z)];if(!best||h<best.h)best={x,z,h};}
+  const amt=.003+thick*.11;
+  for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++){const x=best.x+dx*HS,z=best.z+dz*HS;if(Math.hypot(x,z)>.6)continue;
+    const k=hfIdx(x,z);hf[k]=Math.min(.34,hf[k]+amt*Math.exp(-(dx*dx+dz*dz)/2.2));}
+  const target=[best.x,.062+best.h+thick*.5,best.z];
+  const p0=[KD[0]*(r+.02),y,KD[1]*(r+.02)],g=-9,T=Math.sqrt(2*Math.max(y-target[1],.05)/9)*rnd(1.02,1.15);
+  const v0=[(target[0]-p0[0])/T,(target[1]-p0[1])/T-.5*g*T,(target[2]-p0[2])/T];
+  pieces.push({p0,v0,T,g,t:-delay,land:0,rot0:[0,KA+Math.PI/2,Math.PI/2],spin:[rnd(-4,4),rnd(-3,3),rnd(-5,5)],
+    rest:[rnd(-.4,.4),rnd(TAU),rnd(-.4,.4)],sc:[rnd(.17,.27),clamp(thick/SLAB_T,.3,2.4),width*rnd(.85,1.1)],par:[clamp(done,0,1.35),Math.round(Math.exp(-dep/PEN)*100)*100+rnd(50)]});
+  if(pieces.length>420)pieces.splice(0,pieces.length-420);
+}
+function bladeCut(s,ky){meatDirty=true;if(s.rpm===undefined)s.rpm=Math.abs(omega)*60/TAU;   // the spit's actual spin as the blade bites
+  const hi=s.lastY===null?ky:s.lastY;s.lastY=ky;                 // everything the blade swept since the last step
+  const j0=Math.max(s.jb||1,Math.ceil((ky-BLADE_H/2-Y0)/DY)),j1=Math.min(s.jt||NH-1,Math.floor((hi+BLADE_H/2-Y0)/DY));
+  for(let j=j0;j<=j1;j++){
+    const p=s.p[j];
+    for(let i=0;i<NS;i++){let d;
+      if(s.fc){d=wrap(i/NS*TAU-s.fc[j]);if(Math.abs(d)>s.hw)continue;}  // Döner 3000: the face's own sector, on the meat
+      else{d=wrap(i/NS*TAU+rot-KA);if(Math.abs(d)>=REACH)continue;}
+      const tn=p*Math.tan(d);if(tn<BLADE_A||tn>BLADE_B)continue;   // beyond the ends of the blade
+      const k=j*NS+i,lim=Math.max(RMIN,p/Math.cos(d)),rem=rad[k]-lim;if(rem<=0)continue;
+      s.rem+=rem;s.nc=(s.nc||0)+1;s.d+=don[k]*rem;s.totR+=rem;s.totD+=don[k]*rem;if(Math.abs(tn)>s.wid)s.wid=Math.abs(tn);
+      const m=meatG(rad[k])-meatG(lim);grams+=m;s.vm+=m;if(j<s.jlo)s.jlo=j;if(j>s.jhi)s.jhi=j;
+      for(let g=0;g<4;g++){const dl=don[k]*Math.exp(-GLX[g]*rem/PEN),mw=m*GLW[g];   // the slab, depth by depth
+        s.vd+=mw*dl;s.vq+=mw*quality(dl);if(dl>=.95&&dl<=.99)s.vband+=mw;else if(dl>1.1)s.vburnt+=mw;else if(dl<.7)s.vraw+=mw;}
+      rad[k]=lim;don[k]*=Math.exp(-rem/PEN);}
+  }
+}
+function stepSlice(dt){
+  const s=slice;if(s.vm===undefined){Object.assign(s,{vm:0,vd:0,vq:0,vband:0,vburnt:0,vraw:0,jlo:NH,jhi:0});
+    s.mlo=NH;s.mhi=0;for(let j=1;j<NH;j++)for(let i=0;i<NS;i++)if(rad[j*NS+i]>RMIN+1e-4){s.mlo=Math.min(s.mlo,j);s.mhi=j;break;}}
+  s.t+=dt;
+  const ky=knifeYAt(s);
+  const ce=s.ce===undefined?s.ct:s.ce;
+  if(s.t>AP+(s.cs||0)-.03&&s.t<AP+ce+.03)bladeCut(s,ky);
+  while(s.next>=1&&ringY(s.next)>ky+BLADE_H/2){s.next--;s.rings++;
+    if(s.rings>=24||s.next<1){
+      if(s.rem>1e-4){
+        // the shaving peels off at the blade: the cut's own chord at the knife's height, on the knife side
+        const j=clamp(Math.round((ky-Y0)/DY),s.jb||1,s.jt||NH-1);spawnPiece(Math.min(ky+BLADE_H/2,ringY(j)+.02),clamp(s.p[j],.05,.6),s.d/s.rem,s.thk,clamp(s.wid,.06,.2),0,s.rem/Math.max(1,s.nc));}
+      s.rem=0;s.nc=0;s.d=0;s.wid=0;s.rings=0;}}
+  if(s.t>=AP+ce+RET){
+    if(s.vm>0){lastCrisp=s.vd/s.vm;const n=Math.min(1,(s.jhi-s.jlo+1)/Math.max(1,s.mhi-s.mlo+1));
+      const pts=10*n*s.vq/s.vm*speedMul(s.rpm);   // the multiplier scales losses too (positive-only: Math.max(0, ...))
+      if(s.line){const hw=Math.PI/LAT.N;let dv=0;     // Döner 3000 self-check: the face's rings the stroke cut lie on its line
+        for(let j=s.jlo;j<=s.jhi;j++){let mx=0;for(let i=0;i<NS;i++){const r=rad[j*NS+i];if(r<=RMIN+1e-4)continue;const d=latDev(i/NS*TAU,j,s.m);if(Math.abs(d)<=hw)mx=Math.max(mx,r*Math.cos(d));}
+          const p=Math.max(RMIN,s.line.a+s.line.b*ringY(j));if(mx>RMIN+1e-3&&p>RMIN+1e-3&&mx>p-.5*MM)dv=Math.max(dv,Math.abs(mx-p));}
+        D3.devMax=Math.max(D3.devMax||0,dv/MM);window.__d3check={devMax:D3.devMax};}
+      SC.pts+=pts;SC.sum+=n*s.vq/s.vm;SC.n+=n;reviewSlice(s.vd/s.vm,s.vq/s.vm,s.thk/MM,n);hypeCut(s.vd/s.vm,s.manual);SC.m+=s.vm;SC.band+=s.vband;SC.burnt+=s.vburnt;SC.raw+=s.vraw;}
+    slice=null;sinceSlice=0;meatLeft=volume()/vol0;ridges();
+    if(meatLeft<(D3.on?.004:.05)&&!finished)finish();                 // Döner 3000 carves down to the rod
+  }
+}
+function finish(){finished=true;scrape=1;for(let i=0;i<3;i++)spawnPiece(rnd(Y0+.2,Y1-.2),.08,avgDone,.02,.08,i*.12);
+  $('slice').disabled=true;toast('All carved — reset to load a fresh spit.',true);}
+function knifePose(){
+  if(!slice)return null;const t=slice.t,cs=slice.cs||0,ce=slice.ce===undefined?slice.ct:slice.ce;
+  const a=t<AP+cs?sstep(cs,AP+cs,t):t<AP+ce?1:1-sstep(0,RET,t-AP-ce);   // pushes in just before its first ring
+  const y=knifeYAt(slice),j=clamp(Math.round((y-Y0)/DY),1,NH-1);
+  return {a,y,p:slice.p[j]};
+}
+
+/* ---------- Döner 3000 ---------- */
+// One controller drives spin, heat, thickness and the knife in rounds, carving the cone into a regular N-sided prism
+// and then taking that prism down face by face, all faces once per round.
+// Geometry: the face lattice below, N = 8 faces fixed on the meat for the whole run, 10 RPM and a constant 0.3 s
+// stroke, so face m has the same twist every round and the cone stays one twisted prism. Every stroke runs the full
+// height. Depth (latPlan with T): thin, 3..6 mm, and a straight line along the blade, deeper where the meat cooks
+// faster (the wide top), the two ends 2 mm apart at most, so the new face needs about the same time everywhere.
+// Cooking. The controller reasons in "need", n(d) = ln((1.4 - d) / (1.4 - T)), worked off at the turn-averaged rate k
+// of autoPlan (heatLaw). d is the doneness the next round will serve: the removed-depth-weighted surface doneness over
+// all N sectors for the planned A_j (roundDone, the same weighting as the readout). Each round:
+//  roast   heat 10, 7, 5, 3, 2, 1. The burner follows its setting with a lag, so each step in heat gives the faces
+//          then facing it a little more or less; steps taken at the same spit angle phi cancel. So every change is made
+//          as the spit passes phi: the level for the next turn is the highest L with n - (k_now - k_L)/1.43 - P k_L >= 0,
+//          one turn at L cannot overshoot. k is the rate observed on the cells the round will take, over the last second
+//  coast   at heat 1, switch off when n <= k1/1.43 (heat decays as exp(-1.1 t) and cooking goes as heat^1.3, so
+//          the coast still adds k/1.43)
+//  carve   heat off once the burner is cold, so nothing cooks on while the knife takes the N faces in one turn
+// The run ends when every ring is down to the rod.
+const D3={on:false,ph:0,T:.97,N:8,d:0,lv:0,round:0,cnt:0,mt:0,phi:0,pr:0,info:'',Pl:null,done:0,s:5};
+const d3LV=()=>RUN.level>10?[15,10,7,5,3,2,1]:[10,7,5,3,2,1];   // Döner 3000's heat steps (Insane starts at 15)
+// Döner 3000 carves at the level's spin (free play: D3_FREE_RPM)
+const D3_FREE_RPM=10,d3Rpm=()=>RUN.level>0?levelRpm(RUN.level):D3_FREE_RPM,d3W=()=>d3Rpm()*TAU/60,D3CT=.3,D3V=.955;   // D3V: the volumetric doneness Döner 3000 aims at (its rounds read 1-2 % above the aim)
+                                   // 10 RPM, constant stroke
+const needOf=d=>Math.log(Math.max(1.4-d,1e-4)/(1.4-D3.T));
+// The face lattice, shared by Auto-slice and Döner 3000. N faces fixed on the meat: face m is cut by a stroke that
+// starts as the spit passes the absolute angle phi_m = 2 pi m / N, and every stroke of a lattice lasts ct, so face m
+// has the same twist every time. Ring j of face m is a straight chord at distance A_j from the axis, centred on the
+// meat angle f_j = KA - phi_m - w tau_j (tau_j: when the blade reaches ring j), and a cut only takes the meat in its own
+// sector, |a - f_j| <= pi/N. The sectors tile every ring, so a cut never takes meat another face has just exposed and
+// never leaves a strip uncut between two faces.
+//   first cuts of a face  A_j = min over its sector of r cos(a - f_j) - 1 mm: the chord just clears the deepest dip,
+//                         turning that part of the cone into a flat face; no cut deeper than dmax (6 mm in Döner
+//                         3000, the slice thickness in Auto-slice), so a ring can take a few cuts to come flat
+//   later cuts            A_j <- A_j - s(y_j), a parallel offset by the slice depth
+//                         (Döner 3000 fits that to a straight line, see latPlan; Auto-slice uses its thickness)
+// latStats predicts a cut's readout exactly: the doneness of every cell beyond the chords, weighted by the depth taken.
+const LAT={N:0,w:0,ct:.3,thk:0,f0:null,A:null};
+const strokeC=y=>{const u=clamp((Y1+.08-y)/(Y1-Y0+.14),0,1);return u<.5?Math.sqrt(u/2):1-Math.sqrt((1-u)/2);};  // time share to y
+function latInit(N,w,ct,thk){Object.assign(LAT,{N,w,ct,thk,f0:new Float32Array(NH+1),A:Array.from({length:N},()=>new Float32Array(NH+1).fill(Infinity)),L:new Array(N).fill(null)});
+  for(let j=0;j<=NH;j++)LAT.f0[j]=KA-w*(AP+strokeC(ringY(j))*ct);}
+const latDev=(a,j,m)=>wrap(a-LAT.f0[j]+m*TAU/LAT.N);                      // angle from face m's centre
+// Döner 3000: the blade is one straight edge, so each face is kept as a straight line along the height, its chord
+// r(y) = a + b y (LAT.L[m]). A stroke moves the line in by a depth d(y) = c0 + c1 y held within D3_DMIN..D3_DMAX, its
+// two ends differing by D3_DDIFF at most, and cuts every ring to exactly that line; a ring already inside it is not
+// touched. Bumps are shaved off and cannot build up. A face never cut starts from the line fitted to its outer chords,
+// moved out until it touches the outermost. The depth follows the cooking rate: a ring that cooks faster (wide, near
+// the burner, high up) is cut deeper, so the new face needs the same time everywhere to come back to T. With
+// n(s) = ln((1.4 - T e^(-s/PEN)) / (1.4 - T)) ring j wants n_j = n(4 mm) k_j / k (k_j = its turn-mean rate ~ M(A_j) E(y_j),
+// k the radius-weighted mean), s_j = -PEN ln((1.4 - (1.4 - T) e^n_j) / T); the line c0 + c1 y is fitted to the s_j, then
+// clamped.
+const D3_DMIN=3*MM,D3_DMAX=5.5*MM,D3_DDIFF=2*MM;   // cut depth range and the most its two ends may differ
+function latLine(m,T){const hw=Math.PI/LAT.N,oc=new Float32Array(NH+1);let L=LAT.L[m];
+  for(let j=1;j<NH;j++){let mx=0;for(let i=0;i<NS;i++){const r=rad[j*NS+i];if(r<=RMIN+1e-4)continue;const d=latDev(i/NS*TAU,j,m);if(Math.abs(d)<=hw)mx=Math.max(mx,r*Math.cos(d));}oc[j]=mx;}
+  if(!L){let w=0,wy=0,wr=0,wyy=0,wyr=0;for(let j=1;j<NH;j++)if(oc[j]>0){const y=ringY(j);w++;wy+=y;wr+=oc[j];wyy+=y*y;wyr+=y*oc[j];}
+    const dd=w*wyy-wy*wy,b=dd>1e-12?(w*wyr-wy*wr)/dd:0;let a=w?(wr-b*wy)/w:RMIN;
+    for(let j=1;j<NH;j++)if(oc[j]>0)a=Math.max(a,oc[j]-b*ringY(j));L={a,b};}
+  const Ar=j=>Math.max(RMIN,L.a+L.b*ringY(j));let c0=4*MM,c1=0;
+  {let kw=0,kb=0;for(let j=1;j<NH;j++)if(oc[j]>RMIN+.002){const a=Ar(j);kb+=a*Mr(a)*EY[j];kw+=a;}
+    if(kw){kb/=kw;const n0=Math.log((1.4-T*Math.exp(-4*MM/PEN))/(1.4-T)),nx=Math.log(1.4/(1.4-T))-.03;let w=0,wy=0,ws=0,wyy=0,wys=0;
+      for(let j=1;j<NH;j++){if(!(oc[j]>RMIN+.002))continue;const a=Ar(j),y=ringY(j),nj=Math.min(nx,n0*Mr(a)*EY[j]/kb);
+        const sj=-PEN*Math.log((1.4-(1.4-T)*Math.exp(nj))/T);w+=a;wy+=a*y;ws+=a*sj;wyy+=a*y*y;wys+=a*y*sj;}
+      const dd=w*wyy-wy*wy;if(w&&dd>1e-12){c1=(w*wys-wy*ws)/dd;c0=(ws-c1*wy)/w;}}}
+  const dB=clamp(c0+c1*Y0,D3_DMIN,D3_DMAX),dT=clamp(c0+c1*Y1,Math.max(D3_DMIN,dB-D3_DDIFF),Math.min(D3_DMAX,dB+D3_DDIFF)),nb=(dT-dB)/(Y1-Y0);
+  const line={a:L.a-(dB-nb*Y0),b:L.b-nb},An=new Float32Array(NH+1).fill(RMIN);
+  for(let j=1;j<NH;j++)An[j]=Math.max(RMIN,line.a+line.b*ringY(j));
+  An.line=line;An.flat=new Uint8Array(NH+1).fill(1);An.top=dT/MM;An.bot=dB/MM;return An;}
+// the chords of face m's next cut, every ring: a ring not cut yet is flattened just past its deepest dip, a cut one
+// goes one slice deeper
+function latPlan(m,thk){const A=LAT.A[m],An=new Float32Array(NH+1).fill(RMIN),hw=Math.PI/LAT.N,flat=new Uint8Array(NH+1).fill(1);
+  for(let j=1;j<NH;j++){
+    if(A[j]===Infinity){let mn=1e9,mx=0;for(let i=0;i<NS;i++){const r=rad[j*NS+i];if(r<=RMIN+1e-4)continue;
+        const d=latDev(i/NS*TAU,j,m);if(Math.abs(d)<=hw){const c=Math.cos(d);mn=Math.min(mn,r*c);mx=Math.max(mx,r*c);}}
+      // shaping the round cone into the face takes as many cuts as it needs: none deeper than max(thk, 4 mm)
+      const c=Math.max(mn-MM,mx-Math.max(thk,4*MM));
+      An[j]=mn>1e8?RMIN:Math.max(RMIN,c);flat[j]=c<=mn-MM+1e-6||mn>1e8?1:0;}
+    else An[j]=Math.max(RMIN,A[j]-thk);}
+  An.flat=flat;An.top=An.bot=thk/MM;return An;}
+// what that cut would take, ring by ring: d_j the depth-weighted doneness of the cells beyond the chord (as the readout
+// weights them), w_j the depth taken; s, w the totals
+function latStats(m,An){const dj=new Float32Array(NH+1),wj=new Float32Array(NH+1),hw=Math.PI/LAT.N;let S=0,W=0,V=0;
+  for(let j=1;j<NH;j++){const p=An[j];let s=0,w=0;for(let i=0;i<NS;i++){const d=latDev(i/NS*TAU,j,m);if(Math.abs(d)>hw)continue;
+      const k=j*NS+i,q=rad[k]-Math.max(RMIN,p/Math.cos(d));if(q>0){s+=don[k]*q;w+=q;V+=don[k]*PEN*(1-Math.exp(-q/PEN));}}
+    dj[j]=w?s/w:0;wj[j]=w;S+=s;W+=w;}
+  return {dj,wj,s:S,w:W,v:V};}   // v: the volumetric doneness x depth (the slab's mean through its thickness)
+// a stroke on face m taking rings jb..jt along chords An, started t0 seconds ago (the spit passed phi_m between two
+// steps). The knife follows the full stroke's path, so every ring is cut at the time (and twist) the lattice assumes;
+// both modes stroke the full height (jb = 1, jt = NH - 1).
+function latStroke(m,An,t0,thk,jb,jt){const fc=new Float32Array(NH+1),p=new Float32Array(NH+1).fill(9);
+  for(let j=0;j<=NH;j++)fc[j]=LAT.f0[j]-m*TAU/LAT.N;
+  for(let j=jb;j<=jt;j++){p[j]=An[j];LAT.A[m][j]=!An.flat||An.flat[j]?An[j]:Infinity;}
+  if(An.line)LAT.L[m]=An.line;   // a ring not flat yet is shaped on
+  const cs=jt>=NH-1?0:strokeC(ringY(jt)+BLADE_H*.6)*LAT.ct,ce=jb<=1?LAT.ct:strokeC(ringY(jb)-BLADE_H*.6)*LAT.ct;
+  spiralRot=0;started=true;
+  slice={t:t0,m,line:An.line,ct:LAT.ct,cs,ce,jb,jt,thk,totD:0,totR:0,lastY:null,p,fc,hw:Math.PI/LAT.N+1e-4,next:NH-1,rem:0,d:0,wid:0,rings:0};}
+// the face whose lattice angle the spit passed during this step, if any
+function latPass(dt){const w=Math.abs(omega);if(w<.05)return null;
+  for(let m=0;m<LAT.N;m++){const e=wrap(rot-m*TAU/LAT.N);if(e>=0&&e<w*dt+1e-4)return {m,t0:e/w};}return null;}
+function d3Set(rpm,heat,thk,auto){setSpin(rpm);setHeat(heat);ctl.thk(thk);
+  if(D3.on&&D3.thkTxt&&$('oThk').textContent!==D3.thkTxt)$('oThk').textContent=D3.thkTxt;   // top → bottom depth
+  if(ui.auto!==auto){ui.auto=auto;$('auto').checked=auto;}}
+function d3Step(dt){
+  if(!D3.on)return;
+  if(LAT.N!==D3.N||Math.abs(LAT.w-d3W())>1e-9||LAT.ct!==D3CT)latInit(D3.N,d3W(),D3CT,8*MM);
+  if(!D3.Pl){let R=0,c=0;for(let j=8;j<NH-7;j+=4){const r=facingR(j);if(r>RMIN+.01){R+=r;c++;}}
+    D3.s=3;D3.T=D3V/(PEN*(1-Math.exp(-3.5*MM/PEN))/(3.5*MM));const Pl=[];for(let m=0;m<D3.N;m++)Pl.push(latLine(m,D3.T));
+    // a plan with a non-finite chord is refused: the meat stays as it is and the mode waits, saying so
+    if(!Pl.every(A=>A.every(Number.isFinite))){D3.info='';$('d3kInfo').textContent='Döner 3000 is waiting: its carving plan came out invalid';return;}
+    D3.Pl=Pl;D3.st=null;
+    const P0=D3.Pl[0];D3.thkTxt=P0.top.toFixed(1)+' → '+P0.bot.toFixed(1)+' mm';}
+  if(D3.ph<2&&(D3.mt-=dt)<=0){D3.mt=.1;                     // the round's readout: all N planned cuts together
+    D3.st=D3.Pl.map((An,m)=>latStats(m,An));let S=0,W=0;for(const q of D3.st){S+=q.s;W+=q.w;}
+    const L=W?S/W:D3.T;D3.d=L;D3.left=W;let Vv=0;for(const q of D3.st)Vv+=q.v;D3.fb=S>0?Vv/S:1;   // fb: slice mean / surface
+    if(S>0)D3.T=clamp(D3V/D3.fb,.95,1.06);   // the surface doneness at which the round's slices read D3V through
+    // observed rate: the need worked off over the last turn (at least a second), so a slow spit's faces are seen
+    // both at and away from the burner
+    const h=D3.hist||(D3.hist=[]),H=Math.max(11,Math.round(TAU/d3W()/.1)+1);h.push(needOf(L));while(h.length>H)h.shift();
+    D3.k=h.length>=H?(h[0]-h[H-1])/((H-1)*.1):0;D3.kok=h.length>=H;}
+  // pass: the spit crosses phi (whole turns, so every face sees the burner equally; sub > 1 would split a turn)
+  const n=needOf(D3.d),P=TAU/d3W(),sub=1,Pd=P/sub,ph=wrap(rot-D3.phi),
+    seg=Math.floor((((rot-D3.phi)%TAU+TAU)%TAU)/(TAU/sub)),pass=sub>1?seg!==D3.seg:D3.pr<0&&ph>=0;D3.pr=ph;D3.seg=seg;
+  const fb=D3.fb||1,pct=Math.round(D3.d*fb*100)+'%',tgt=Math.round(D3.T*fb*100)+'%',t=D3.s;let info;
+  if(finished){D3.ph=4;d3Set(0,0,ui.thk,false);info='Done · spit empty, heat and spin off';}
+  else if(D3.ph===0){                                                     // roast, stepping down at phi
+    // done only when the spit really is empty (the meat's own volume); a plan with nothing to take is simply redone
+    if(D3.st&&D3.left<2e-4&&!slice){if(volume()/vol0<.004||D3.empty>=2){finish();return;}D3.empty=(D3.empty||0)+1;D3.Pl=null;D3.st=null;}
+    else if(D3.left>=2e-4)D3.empty=0;   // (twice nothing to take with meat left: what is left is below the blade's reach)
+    const D3LV=d3LV();if(D3.lv===0&&ui.heat!==D3LV[0]){D3.phi=rot;D3.pr=0;}                       // the burner goes on: phi
+    const h=D3LV[D3.lv];d3Set(d3Rpm(),h,t,false);
+    // k: the rate observed on the lead stretch (falls back to the model until a second is logged)
+    const km=D3.hist&&D3.kok&&D3.k>0?D3.k/Math.max(hPow(heatAct),1e-3):kOf(1),kn=km*hPow(heatAct);
+    const LAST=D3LV.length-1;
+    if(D3.lv<LAST){if(pass){let L=D3.lv;                       // the highest level that one more turn cannot overshoot
+        while(L<LAST){const kL=km*hPow(D3LV[L]/10);if(n-(kn-kL)/1.43-Pd*kL>=0)break;L++;}D3.lv=L;}
+      if(n<=kn/1.43){D3.lv=LAST;D3.ph=1;}}          // there already (the coast will finish it): burner off now
+    else if(Math.abs(heatAct-.1)<.01&&n<=kn/1.43)D3.ph=1;
+    // time left: the need at the present rate, plus the slower last levels and the coast (about 1.5 turns)
+    const eta=kn>1e-4?Math.max(0,n/kn)+1.5*P:0,es=eta>0?' · ~'+Math.round(eta/5)*5+' s':'';
+    info=(D3.round?'Roasting the '+D3.N+' new faces back up':'Searing the raw cone')+' · heat '+h+' · '+pct+' → '+tgt+es;}
+  else if(D3.ph===1){                                                     // coast
+    d3Set(d3Rpm(),0,t,false);
+    if(heatAct<.02){D3.hist=null;D3.ph=2;D3.cnt=0;D3.done=0;D3.round++;}
+    info='Burner off, settling at '+tgt+' · '+pct;}
+  else if(D3.ph===2){                                                     // carve what is ready on each face
+    d3Set(d3Rpm(),0,t,false);
+    const N=D3.N,w=Math.abs(omega),ps=!slice&&w>.3?latPass(dt):null;
+    if(ps&&!(D3.done>>ps.m&1)){D3.done|=1<<ps.m;
+      const An=D3.Pl[ps.m],q=latStats(ps.m,An);
+      if(q.w>1e-5){D3.cnt++;latStroke(ps.m,An,ps.t0,D3.s*MM,1,NH-1);}}
+    if(D3.done===(1<<N)-1&&!slice){D3.Pl=null;D3.ph=0;D3.lv=0;D3.mt=0;}
+    info='Carving round '+D3.round+' · slice '+Math.max(1,D3.cnt)+' of '+N+', '+D3.thkTxt+' top → bottom · '+d3Rpm()+' RPM ×'+speedMul(d3Rpm()).toFixed(1);}
+  if(info!==D3.info){D3.info=info;$('d3kInfo').textContent=info;}
+}
+
+/* ---------- simulation ---------- */
+// End faces (capCook). The top face is horizontal and the burner panel stands beside it, its top edge only a few cm
+// above the cap, so a cap cell sees the panel at a grazing angle: direct radiation is the side law scaled by a small view
+// factor 0.04. Hot air rising off the seared sides and conduction from them cook the rim band: a term that falls off as
+// exp(-(R - r)/2.5 cm) inside the rim R at 0.3 of the side rate of the rim, M(R). Heat soaking through the meat browns
+// the whole face slowly: 0.022 of a fresh cone's turn-mean rate. The underside gets the same, without the direct part.
+//   d' = 0.34 H^1.3 KR [0.022 M(0.33) + 0.02 c^1.5 S(g) + 0.3 M(R) EY e^(-(R - r)/0.025)] (1 - d/1.4)
+const M33=Mr(.33);
+function capCook(hp,ca,sa){
+  for(const [F,j] of [[capT,NH-1],[capB,1]]){const top=F===capT,o=j*NS,ey=EY[j];
+    for(let i=0;i<NS;i++){const R=rad[o+i];if(R<=RMIN+1e-4)continue;
+      const c=COS[i]*ca-SIN[i]*sa,cr=hp*.3*Mr(R)*ey,base=hp*.022*M33;
+      for(let b=0;b<=CK;b++){const r=capRb(b);if(r>R+(RCAP-RMIN)/CK)break;const k=b*NS+i,d=F[k];
+        let v=base+cr*Math.exp(-Math.max(0,R-r)/.025);
+        if(top&&c>0){const g=BURN_D-r*c;const q=1+g*g*iLP2;v+=hp*.02*c*Math.sqrt(c)/(q*Math.sqrt(q));}
+        F[k]=Math.min(1.4,d+v*(1-d/1.4));}}}}
+function facingCell(ang){return ((Math.round((ang-rot)/TAU*NS)%NS)+NS)%NS;}
+function sim(dt){
+  omega+=(clamp(ui.rpm,0,rpmCap())*TAU/60-omega)*damp(2.2,dt);
+  rot=(rot+omega*dt)%TAU;
+  heatAct+=(clamp(ui.heat,0,heatCap())/10*(ui.auto&&!D3.on?autoTemper:1)-heatAct)*damp(1.1,dt);
+  // cooking: radiant heat from the burner panel (heatLaw)
+  const hp=hPow(heatAct)*.34*KR*dt,ca=Math.cos(rot-HA),sa=Math.sin(rot-HA);
+  if(hp>1e-6)for(let j=0;j<=NH;j++){const o=j*NS,hj=hp*EY[j];for(let i=0;i<NS;i++){
+    const c=COS[i]*ca-SIN[i]*sa;if(c<=0)continue;
+    const k=o+i,d=don[k],g=BURN_D-rad[k]*c,q=1+g*g*iLP2;don[k]=Math.min(1.4,d+hj*c*Math.sqrt(c)/(q*Math.sqrt(q))*rt[k]*(1-d/1.4));}}
+  if(hp>1e-6)capCook(hp,ca,sa);
+  if(scrape>0){meatDirty=true;const k=damp(5,dt);for(let j=1;j<NH;j++)for(let i=0;i<NS;i++){const c=j*NS+i,r=rad[c]+(RMIN-rad[c])*k;grams+=meatG(rad[c])-meatG(r);rad[c]=r;}scrape-=dt;}   // the last scrapings are weighed, not scored
+  sinceSlice+=dt;if(!finished){SC.el+=dt;if(ui.auto&&!D3.on)RUN.auto=true;if(D3.on)RUN.d3=true;}
+  d3Step(dt);
+  if(slice)stepSlice(dt);
+  else if(ui.auto&&!finished&&sinceSlice>.05){
+    const thk=ui.thk*MM,w=Math.abs(omega);plan=D3.on?null:autoPlan(thk);   // Döner 3000 strokes come from d3Step
+    if(plan&&w>=.05){
+      // the spit turns: carve on the face lattice. N faces, none overlapping (band = 2 acos(1 - thk/R), N = ceil(2 pi /
+      // band), at least 7 so a face stays within the blade); a new lattice when the thickness or the spin changes
+      const R=coneR(),N=Math.max(7,Math.ceil(TAU/(2*Math.acos(clamp(1-thk/Math.max(R,thk),0,1)))));
+      if(!LAT.N||LAT.thk!==thk||Math.abs(LAT.w-w)>.05*w)latInit(N,w,Math.min(.3,plan.ct),thk);
+      // W: turns the knife needs to take all N faces once (a face passes it once a turn, a stroke takes AP+ct+RET)
+      const W=Math.ceil(LAT.N*(AP+LAT.ct+RET+.05)*w/TAU),gmax=Math.min(.13,.13/W);
+      // auto never burns: it holds the burner under the level at which a face gains more than gmax a turn
+      // (k <= -ln(1 - gmax/(1.4 - CRISP)) w / 2pi), so a ready face that has to wait W turns gains at most 12 %
+      CRISP=crispFor(thk);
+      if(ui.heat>0){const kf=kOf(ui.heat/10);const H=ui.heat/10;autoTemper=clamp(hInv(-Math.log(1-gmax/(1.4-CRISP))*w/TAU/kf*hPow(H))/H,.05,1);}
+      else autoTemper=1;
+      // at each pass, face m is cut if the cut would read within half its round's spread of CRISP:
+      // d + g W/2 >= CRISP, g = (1.4 - d)(1 - e^(-k 2pi/w)) its gain over the next turn. Faces the busy knife misses
+      // come round next turn, so the readouts stay within CRISP -/+ g W/2.
+      const ps=slice?null:latPass(dt);
+      // full height, the user's thickness: face m is cut when its readout d (latStats) is within half its round's
+      // spread of the target, d + g max(1/2, W/2) >= CRISP + 0.02, g = (1.4 - d)(1 - e^(-k 2pi/w)) its gain over a turn
+      if(ps){const An=latPlan(ps.m,thk),st=latStats(ps.m,An);
+        if(st.w>1e-3){const d=st.s/st.w,g=(1.4-d)*(1-Math.exp(-plan.k*TAU/w));
+          if(d+g*Math.max(.5,W/2)>=CRISP+.02)latStroke(ps.m,An,ps.t0,thk,1,NH-1);}}
+    }
+    else if(plan){
+      LAT.N=0;autoTemper=1;
+      const ct=plan.ct,s=sector(thk,ct);                    // the spit stands still: carve the side facing the knife
+      if(s.frac>.3&&s.done>=CRISP){nextCt=ct;startSlice(false);}
+    }
+  }
+  if(slice&&slice.t>=AP&&slice.t<AP+(slice.ce===undefined?slice.ct:slice.ce))carY=knifeYAt(slice);
+  else{const g=Y1+.08-carY;let v=(1.2+5*Math.min(1,g*4))*dt;                     // steady run back up, easing in at the top
+    if(slice&&slice.t<AP)v=Math.max(v,g*dt/Math.max(AP-slice.t,dt));             // a stroke started early: arrive by the cut
+    else if(slice)v*=sstep(0,.08,slice.t-AP-(slice.ce===undefined?slice.ct:slice.ce));                            // lift off once the blade has backed out
+    carY+=clamp(g,-v,v);}
+  spiralRot+=Math.abs(omega)*dt;
+  for(const p of pieces){p.t+=dt;if(p.t>=p.T)p.land+=dt;}
+  statT-=dt;
+  if(statT<=0){statT=.15;let sd=0,sw=0;
+    for(let j=1;j<NH;j++)for(let i=0;i<NS;i++){const k=j*NS+i,w=rad[k]-RMIN;if(w>.004){sd+=don[k]*rad[k];sw+=rad[k];}}
+    avgDone=sw?sd/sw:0;meatLeft=finished?0:volume()/vol0;}
+  steamLvl+=((finished?0:heatAct*(.15+Math.min(avgDone,1)))-steamLvl)*damp(1.5,dt);simT+=dt;
+}
+
+/* ---------- dynamic meat mesh ---------- */
+// Shape (position, normal) is rebuilt only after the radii change; doneness goes up every frame in its own small buffer.
+const MV=(NH+1)*(NS+1),meatBuf=new Float32Array(MV*6),doneBuf=new Float32Array(MV),meatVbo=gl.createBuffer(),doneVbo=gl.createBuffer(),meatIbo=gl.createBuffer();
+let meatDirty=true;
+gl.bindBuffer(gl.ARRAY_BUFFER,doneVbo);gl.bufferData(gl.ARRAY_BUFFER,doneBuf,gl.DYNAMIC_DRAW);
+// the side tube; its two end strips are drawn as caps
+{const idx=[];for(let j=1;j<NH-1;j++)for(let i=0;i<NS;i++){const a=j*(NS+1)+i,b=a+1,c=a+NS+1,d=c+1;idx.push(a,c,b,b,c,d);}
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,meatIbo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(idx),gl.STATIC_DRAW);var meatCount=idx.length;}
+// End caps: CK+1 rows from the rim (the side's end ring) in to the rod, on the same slight dome as before. A vertex at
+// radius r takes the cap's own doneness at r (bins of capRb), never the side's.
+const CV=(CK+1)*(NS+1),capBuf=new Float32Array(2*CV*6),capDone=new Float32Array(2*CV),capVbo=gl.createBuffer(),capDVbo=gl.createBuffer(),capIbo=gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER,capDVbo);gl.bufferData(gl.ARRAY_BUFFER,capDone,gl.DYNAMIC_DRAW);
+{const idx=[];for(let c=0;c<2;c++)for(let m=0;m<CK;m++)for(let i=0;i<NS;i++){const a=c*CV+m*(NS+1)+i,b=a+1,d=a+NS+1,e=d+1;
+   if(c)idx.push(a,b,d,b,e,d);else idx.push(a,d,b,b,d,e);}
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,capIbo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(idx),gl.STATIC_DRAW);var capCount=idx.length;}
+const capRad=new Float32Array(2*CV);
+function capAt(F,r,i){const x=clamp((r-RMIN)/(RCAP-RMIN)*CK,0,CK-1e-3),b=Math.floor(x),f=x-b;return lerp(F[b*NS+i],F[(b+1)*NS+i],f);}
+function updateMeat(){
+  if(meatDirty){
+    let o=0,q=0;for(let c=0;c<2;c++){const jr=c?1:NH-1,jc=c?0:NH,yr=ringY(jr),yc=ringY(jc),ny=c?-1:1;
+      for(let m=0;m<=CK;m++){const u=m/CK;
+        for(let i=0;i<=NS;i++){const ii=i%NS,R=rad[jr*NS+ii],r=lerp(R,RMIN,u),y=lerp(yr,yc,Math.sqrt(u));capRad[q++]=r;
+          capBuf[o++]=r*COS[ii];capBuf[o++]=y;capBuf[o++]=r*SIN[ii];capBuf[o++]=0;capBuf[o++]=ny;capBuf[o++]=0;}}}
+    gl.bindBuffer(gl.ARRAY_BUFFER,capVbo);gl.bufferData(gl.ARRAY_BUFFER,capBuf,gl.DYNAMIC_DRAW);}
+  {let q=0;for(let c=0;c<2;c++){const F=c?capB:capT;const jr=c?1:NH-1;for(let m=0;m<=CK;m++)for(let i=0;i<=NS;i++){const v=capAt(F,capRad[q],i%NS);
+     capDone[q]=m>1?v:lerp(don[jr*NS+i%NS],v,m*.5);q++;}}       // the rim row meets the side's end ring, no seam
+   gl.bindBuffer(gl.ARRAY_BUFFER,capDVbo);gl.bufferSubData(gl.ARRAY_BUFFER,0,capDone);}
+  if(meatDirty){meatDirty=false;
+    const dth=2*TAU/NS;let o=0;
+    for(let j=0;j<=NH;j++){const y=ringY(j),ja=Math.max(j-1,0),jb=Math.min(j+1,NH),dy=(jb-ja)*DY;
+      for(let i=0;i<=NS;i++){const ii=i%NS,k=j*NS+ii,r=rad[k],c=COS[ii],s=SIN[ii];
+        const rp=(rad[j*NS+(ii+1)%NS]-rad[j*NS+(ii+NS-1)%NS])/dth,rj=rad[jb*NS+ii]-rad[ja*NS+ii];
+        let nx=dy*(r*c+rp*s),ny=-r*rj,nz=dy*(r*s-rp*c);const l=Math.hypot(nx,ny,nz)||1;
+        meatBuf[o++]=r*c;meatBuf[o++]=y;meatBuf[o++]=r*s;meatBuf[o++]=nx/l;meatBuf[o++]=ny/l;meatBuf[o++]=nz/l;
+      }}
+    gl.bindBuffer(gl.ARRAY_BUFFER,meatVbo);gl.bufferData(gl.ARRAY_BUFFER,meatBuf,gl.DYNAMIC_DRAW);}
+  let o=0;for(let j=0;j<=NH;j++)for(let i=0;i<=NS;i++)doneBuf[o++]=don[j*NS+i%NS];
+  gl.bindBuffer(gl.ARRAY_BUFFER,doneVbo);gl.bufferSubData(gl.ARRAY_BUFFER,0,doneBuf);
+}
+
+/* ---------- static scene ---------- */
+const C={edge:hex('#e6eaee'),steel:hex('#9aa0a6'),dark:hex('#2b2d31'),darker:hex('#1b1c1f'),red:hex('#c2261c'),fat:hex('#b9791f'),blade:hex('#cfd4d9')};
+const statics=[];
+const add=(m,X,col,spec=.25,shin=24,mat=0,seed=0,em=[0,0,0])=>statics.push({m,X,col,spec,shin,mat,par:[0,seed],em});
+add(M.cyl,xf(0,-.5,0,0,0,0,8.6,9,8.6),C.dark,0,1,6);
+// electric burner in black enamel: housing, foot, top arm, frame (local +X points away from the spit)
+const hx=d=>[HD[0]*d,HD[1]*d];
+const BURN_R=1.05;                                                // radius of the concave face (BURN_D: depth of its centre)
+{let p=hx(1.03);add(M.box,xf(p[0],1.13,p[1],0,HA,0,.15,1.82,.84),C.dark,.55,34,1);
+ p=hx(.5);add(M.box,xf(p[0],2.085,p[1],0,HA,0,1.16,.05,.09),C.dark,.6,34,1);
+ p=hx(.915);
+ for(const z of [-.37,.37]){const q=[p[0]-HD[1]*z,p[1]+HD[0]*z];add(M.box,xf(q[0],1.13,q[1],0,HA,0,.1,1.7,.04),C.dark,.5,30,1);}
+ for(const y of [.3,1.96])add(M.box,xf(p[0],y,p[1],0,HA,0,.1,.04,.78),C.dark,.5,30,1);
+ // face mesh in the same local frame as a unit box (y and z in -0.5..0.5), bowed toward the spit at the edges
+ const v=[],idx=[],seg=24;
+ for(let i=0;i<=seg;i++){const z=-.5+i/seg,t=z*.7,rt=Math.sqrt(BURN_R*BURN_R-t*t);
+   for(const y of [-.5,.5])v.push(rt-BURN_R,y,z,-1,0,-.7*t/rt);}
+ for(let i=0;i<seg;i++){const a=i*2;idx.push(a,a+2,a+1,a+1,a+2,a+3);}
+ M.burner=mesh(v,idx);}
+// Machine hardware, kept minimal: few parts, smooth forms, no visible fasteners. Two frames are used: the burner's
+// (d away from the spit toward the burner, z across it) and the carving axis' (k along the approach, t along the blade).
+const PL=(d,z)=>[HD[0]*d-HD[1]*z,HD[1]*d+HD[0]*z],KT=(k,t)=>[KD[0]*k-KD[1]*t,KD[1]*k+KD[0]*t];
+const RAIL=KT(.2,-.8),HP=Math.PI/2;                                  // lift column, beside the meat clear of the pan
+const ST=[C.steel,1.1,80,1],BK=[C.dark,.55,34,1],DK=[C.darker,.5,30,1];
+const bx=(p,y,a,sx,sy,sz,m=BK)=>add(M.box,xf(p[0],y,p[1],0,a,0,sx,sy,sz),...m);
+const vc=(p,y,r,h,m=BK)=>add(M.cyl,xf(p[0],y,p[1],0,0,0,r,h,r),...m);                 // upright cylinder from y
+const hc=(p,y,a,r,len,m=BK)=>add(M.cyl,xf(p[0],y,p[1],0,a,-HP,r,len,r),...m);         // level cylinder along angle a
+{ // base: one body on a recessed toe-kick. A raised deck frames the drip pan; the perforated grate sits sunk in it and
+  // drains into the fat tank that fills the body under the pan, emptied through a flush service door on the operator face.
+  const P0=-.72,P1=.8,Z0=-.74,Z1=.56,pd=(P0+P1)/2,pz=(Z0+Z1)/2,pl=P1-P0,pw=Z1-Z0,GAP=[C.darker,.15,10,0];
+  // body: floor slab and four walls round the sump, deck top at .072; the sump is lined and darkens with depth
+  bx(PL(.2,0),-.16,HA,2.0,.04,1.68);bx(PL(.2,0),-.2,HA,1.9,.04,1.58,DK);
+  bx(PL((P1+1.2)/2,0),-.034,HA,1.2-P1,.212,1.68);bx(PL((P0-.8)/2,0),-.034,HA,P0+.8,.212,1.68);
+  bx(PL(pd,(Z0-.84)/2),-.034,HA,pl,.212,Z0+.84);bx(PL(pd,(Z1+.84)/2),-.034,HA,pl,.212,.84-Z1);
+  const SU=[C.darker,.5,40,10];
+  bx(PL(pd,pz),-.137,HA,pl,.006,pw,[C.fat,.9,70,10]);                               // sump floor, a film of fat
+  for(const s of [-1,1]){bx(PL(pd+s*(pl/2-.002),pz),-.045,HA,.004,.19,pw,SU);bx(PL(pd,pz+s*(pw/2-.002)),-.045,HA,pl,.19,.004,SU);}
+  // grate: a punched sheet spanning the sump mouth, its holes cut in the shader (colour and depth pass)
+  let p=PL(pd,pz);statics.push({m:M.box,X:xf(p[0],.05,p[1],0,HA,0,pl,.016,pw),col:C.dark,spec:.55,shin:34,mat:9,par:[pl,pw],em:[0,0,0]});
+  bx(PL(1.03,0),.135,HA,.26,.17,.6,DK);                                                // burner foot
+  // a shadow reveal just under the deck edge all round
+  bx(PL(-.8,0),.036,HA,.004,.006,1.68,GAP);bx(PL(1.2,0),.036,HA,.004,.006,1.68,GAP);
+  bx(PL(.2,-.84),.036,HA,2.0,.006,.004,GAP);bx(PL(.2,.84),.036,HA,2.0,.006,.004,GAP);
+  // service door of the fat tank: fit lines centred under the pan, a finger-pull slot along its top, a level window
+  bx(PL(-.8,pz),-.024,HA,.006,.012,1.1,GAP);bx(PL(-.8,pz),-.152,HA,.005,.003,1.1,GAP);
+  for(const z of [pz-.55,pz+.55])bx(PL(-.8,z),-.088,HA,.005,.13,.003,GAP);
+  bx(PL(-.8,pz+.47),-.09,HA,.005,.075,.022,[C.darker,1,90,3]);
+  p=PL(-.802,pz+.47);add(M.box,xf(p[0],-.111,p[1],0,HA,0,.004,.03,.016),C.fat,.6,60,3);
+  // spit drive: the gear motor sits in the body; a sealed boss carries the drive shaft up through the grate
+  vc([0,0],-.134,.1,.18,DK);vc([0,0],.046,.15,.034,DK);vc([0,0],.08,.1,.07);vc([0,0],.15,.05,.128,ST);
+  // touch panel set flush into the side of the burner housing, with one stop button
+  bx(PL(1.03,-.424),1.02,HA,.11,.46,.01,DK);
+  p=PL(1.03,-.43);add(M.box,xf(p[0],1.1,p[1],0,HA,0,.08,.2,.004),C.darker,.9,80,0,0,[.05,.2,.3]);
+  hc(PL(1.03,-.428),.87,HA-HP,.02,.012,[C.red,.8,50,3]);
+  // portal frame: the burner tower and the lift column are tied together through the spit's top bearing
+  p=hx(.54);bx(p,2.07,HA,1.08,.06,.09);
+  bx([RAIL[0]/2,RAIL[1]/2],2.07,Math.atan2(RAIL[1],RAIL[0]),Math.hypot(RAIL[0],RAIL[1]),.06,.09);
+  vc([0,0],2.03,.075,.1,DK);
+  // lift axis: box column on a foot on the deck; the lead screw runs on its inner face from a bearing in the foot to
+  // the head block, which carries the lift motor
+  const LS=KT(.2,-.722);
+  bx(RAIL,.097,KA,.18,.05,.18,DK);bx(RAIL,1.081,KA,.1,1.918,.1);
+  vc(LS,.122,.009,1.918,[C.steel,1.3,90,1]);
+  bx(KT(.2,-.76),2.07,KA,.16,.06,.24,DK);vc(LS,2.1,.036,.09,DK);vc(LS,2.19,.028,.012);
+}
+
+let simT=0,steamLvl=0,carY=Y1+.08;
+
+/* ---------- drawing ---------- */
+gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);gl.enable(gl.DEPTH_TEST);
+const ZERO=[0,0,0],NOPAR=[0,0];let curU=null;
+function draw(m,X,col,spec=.25,shin=24,emis=ZERO,mat=0,par=NOPAR){
+  gl.uniformMatrix4fv(curU.uM,false,X.m);gl.uniformMatrix3fv(curU.uN,false,X.n);
+  gl.uniform3fv(curU.uCol,col);gl.uniform3fv(curU.uEmis,emis);gl.uniform1f(curU.uSpec,spec);gl.uniform1f(curU.uShin,shin);
+  gl.uniform1f(curU.uMat,mat);gl.uniform2fv(curU.uPar,par);
+  gl.bindBuffer(gl.ARRAY_BUFFER,m.vbo);gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ibo);gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_SHORT,0);
+}
+function common(P,VP,eye,hcol){
+  gl.useProgram(P.p);curU=P.u;
+  gl.uniformMatrix4fv(P.u.uVP,false,VP);gl.uniform3fv(P.u.uCam,eye);
+  gl.uniform3f(P.u.uHeatPos,HD[0]*.93,0,HD[1]*.93);gl.uniform2f(P.u.uHeatY,.4,1.9);gl.uniform3fv(P.u.uHeatCol,hcol);
+}
+let fbo=null,fboTex=null,fboRb=null,volFbo=null,volTex=null,fboW=0,fboH=0;
+function tex(t,w,h,filter){gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filter);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filter);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);}
+// full-size depth target for the pre-pass, half-size colour target for the volume
+function targets(w,h){
+  if(fbo&&fboW===w&&fboH===h)return;
+  if(!fbo){fbo=gl.createFramebuffer();fboTex=gl.createTexture();fboRb=gl.createRenderbuffer();volFbo=gl.createFramebuffer();volTex=gl.createTexture();}
+  fboW=w;fboH=h;
+  tex(fboTex,w,h,gl.NEAREST);tex(volTex,Math.max(1,w>>1),Math.max(1,h>>1),gl.LINEAR);
+  gl.bindRenderbuffer(gl.RENDERBUFFER,fboRb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,fboTex,0);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,fboRb);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,volFbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,volTex,0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+}
+// Draws every solid object. Used twice a frame: once for depth, once for colour.
+function scene(PA,PB,VP,eye,hcol,elem,kp){
+  common(PA,VP,eye,hcol);
+  gl.uniform3f(PA.u.uBlobA,0,0,.98);gl.uniform3f(PA.u.uBlobB,HD[0]*1.03,HD[1]*1.03,.5);gl.uniform3fv(PA.u.uBg,BG);
+  draw(M.floor,xf(0,-.22,0),FLOORC,.12,20,ZERO,2);
+  for(const s of statics)draw(s.m,s.X,s.col,s.spec,s.shin,s.em,s.mat,s.par);
+  {const p=hx(BURN_D);draw(M.burner,xf(p[0],1.13,p[1],0,HA,0,1,1.62,.7),C.dark,.3,30,elem,8);}
+  // turning parts
+  draw(M.cyl,xf(0,.278,0,0,rot,0,.3,.022,.3),C.dark,.55,34,ZERO,1);
+  draw(M.cyl,xf(0,.28,0,0,rot,0,ROD,1.84,ROD),C.steel,1.1,80,ZERO,1);
+  // carving unit. Lift: the carriage rides the column (guide bushings inside) and is driven by the lead screw through
+  // its nut; it clamps the reach beam. Reach: the blade head runs on the beam's top guide rod, driven by the screw on
+  // its inner face from the motor at the outer end; the arm and clamp hold the blade.
+  {const y=carY,d=Math.min(.8,knifeR+.006+(1-(kp?kp.a:0))*.42),dr=(m,X,c)=>draw(m,X,c[0],c[1],c[2],ZERO,c[3]),SC=[C.steel,1.3,90,1];
+    const B=(k,t,yy,sx,sy,sz,c=BK)=>{const q=KT(k,t);dr(M.box,xf(q[0],yy,q[1],0,KA,0,sx,sy,sz),c);};
+    const H=(k,t,yy,r,len,c=BK)=>{const q=KT(k,t);dr(M.cyl,xf(q[0],yy,q[1],0,KA,-HP,r,len,r),c);};
+    B(.2,-.7565,y,.14,.1,.217);                                                    // lift carriage
+    B(.4,-.62,y,.92,.05,.05);B(-.075,-.61,y+.005,.03,.075,.08,DK);                 // reach beam, inner end block
+    H(-.06,-.62,y+.033,.008,.92,SC);H(-.06,-.587,y,.008,.92,SC);                   // guide rod, reach screw
+    H(.86,-.6,y,.032,.1,DK);H(.96,-.6,y,.024,.012);                                // reach motor
+    B(d,-.5965,y+.005,.09,.1,.103);                                                // blade head: bushing and nut
+    B(d+.026,-.3425,y,.042,.085,.405);B(d+.016,-.13,y,.022,.09,.14,DK);           // deep-section arm, blade carrier
+    {KNIFE=KNIFE||knifeMeshes();const q=KT(d,0),X=xf(q[0],y,q[1],0,KA,0);dr(KNIFE[0],X,[C.steel,1,1,11]);dr(KNIFE[1],X,[C.edge,1,1,11]);}}  // blade
+  // shavings
+  for(const p of pieces)if(p.X)draw(M.slab,p.X,ZERO,.45,30,ZERO,7,p.par);
+  // meat
+  common(PB,VP,eye,hcol);
+  const X=xf(0,0,0,0,rot,0);gl.uniformMatrix4fv(PB.u.uM,false,X.m);gl.uniformMatrix3fv(PB.u.uN,false,X.n);
+  gl.bindBuffer(gl.ARRAY_BUFFER,meatVbo);gl.enableVertexAttribArray(2);
+  gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
+  gl.bindBuffer(gl.ARRAY_BUFFER,doneVbo);gl.vertexAttribPointer(2,1,gl.FLOAT,false,4,0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,meatIbo);gl.drawElements(gl.TRIANGLES,meatCount,gl.UNSIGNED_SHORT,0);
+  if(PB.u.uCap)gl.uniform1f(PB.u.uCap,1);                                       // end caps: cut cross-section of the stack
+  gl.bindBuffer(gl.ARRAY_BUFFER,capVbo);gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
+  gl.bindBuffer(gl.ARRAY_BUFFER,capDVbo);gl.vertexAttribPointer(2,1,gl.FLOAT,false,4,0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,capIbo);gl.drawElements(gl.TRIANGLES,capCount,gl.UNSIGNED_SHORT,0);
+  if(PB.u.uCap)gl.uniform1f(PB.u.uCap,0);
+  gl.disableVertexAttribArray(2);
+}
+function render(){
+  const dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.round(canvas.clientWidth*dpr)),h=Math.max(1,Math.round(canvas.clientHeight*dpr));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+  const asp=w/h,fov=38*Math.PI/180,dist=Math.min(7.4,cam.dist*Math.max(1,.98/asp));   // the eye stays inside the backdrop (r 8.6)
+  const tgt=[-.12,1.0,.1],cp=Math.cos(cam.pitch);
+  const eye=[tgt[0]+dist*cp*Math.sin(cam.yaw),tgt[1]+dist*Math.sin(cam.pitch),tgt[2]+dist*cp*Math.cos(cam.yaw)];
+  const V=lookAt(eye,tgt),VP=mul4(persp(fov,asp,.1,60),V);
+  const hh=heatAct,flick=1+.012*Math.sin(simT*5.1);
+  const hcol=[1.0*hh*1.8*flick,.33*hh*1.8*flick,.08*hh*1.8*flick];
+  const elem=[2.0*sstep(0,.6,hh)*(.3+.7*hh)*flick,.55*Math.pow(hh,2.5)*flick,.06*Math.pow(hh,5)];
+  const kp=knifePose();if(kp)knifeR+=(kp.p-knifeR)*.35;
+  updateMeat();
+  // shaving transforms, built once per frame for both passes and kept for good once a piece has settled
+  for(const p of pieces){if(p.t<0||p.still)continue;
+    const u=Math.min(p.t,p.T),e=sstep(.45,1,u/p.T);
+    const x=p.p0[0]+p.v0[0]*u,y=p.p0[1]+p.v0[1]*u+.5*p.g*u*u,z=p.p0[2]+p.v0[2]*u;
+    const a=[0,1,2].map(k=>lerp(p.rot0[k]+p.spin[k]*u,p.rest[k],e));
+    const sq=1+.3*Math.exp(-9*p.land)*Math.cos(22*p.land)*(p.land>0?1:0),grow=sstep(0,.1,p.t);
+    p.X=xf(x,y,z,a[0],a[1],a[2],p.sc[0]*grow,p.sc[1]*sq*grow,p.sc[2]*grow/Math.sqrt(sq));p.still=p.land>1;}
+
+  targets(w,h);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,w,h);gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  scene(D0,D1,VP,eye,hcol,elem,kp);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);gl.clearColor(BG[0],BG[1],BG[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  scene(P0,P1,VP,eye,hcol,elem,kp);
+
+  // volumetric light and steam: marched at half resolution, then blended over the scene
+  let rB=0,rT=0;for(let i=0;i<NS;i++){rB+=rad[6*NS+i];rT+=rad[(NH-6)*NS+i];}
+  const th=Math.tan(fov/2),vw=Math.max(1,w>>1),vh=Math.max(1,h>>1);
+  gl.disable(gl.DEPTH_TEST);
+  gl.bindBuffer(gl.ARRAY_BUFFER,M.fs.vbo);gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,M.fs.ibo);gl.activeTexture(gl.TEXTURE0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,volFbo);gl.viewport(0,0,vw,vh);
+  gl.useProgram(P4.p);gl.bindTexture(gl.TEXTURE_2D,fboTex);gl.uniform1i(P4.u.uDepth,0);
+  gl.uniform2f(P4.u.uRes,vw,vh);gl.uniform2f(P4.u.uTan,th*asp,th);gl.uniform3fv(P4.u.uCam,eye);
+  gl.uniform3f(P4.u.uR,V[0],V[4],V[8]);gl.uniform3f(P4.u.uU,V[1],V[5],V[9]);gl.uniform3f(P4.u.uF,-V[2],-V[6],-V[10]);
+  gl.uniform3fv(P4.u.uHeatCol,hcol);gl.uniform1f(P4.u.uT,simT);gl.uniform1f(P4.u.uSteam,steamLvl);
+  gl.uniform4f(P4.u.uBurn,HD[0],HD[1],BURN_D-.04,.33);gl.uniform4f(P4.u.uMeat,rB/NS,rT/NS,Y0,Y1);
+  gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);
+  gl.useProgram(P5.p);gl.bindTexture(gl.TEXTURE_2D,volTex);gl.uniform1i(P5.u.uTex,0);gl.uniform2f(P5.u.uRes,w,h);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.SRC_ALPHA);
+  gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_SHORT,0);
+  gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);
+}
+
+/* ---------- sound ---------- */
+let ac=null,master=null,clickBuf=null;
+function audioInit(){
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return false;
+  ac=new AC();const len=ac.sampleRate*2,buf=ac.createBuffer(1,len,ac.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+  master=ac.createGain();master.gain.value=0;master.connect(ac.destination);
+  for(const [type,f,q,g] of [['highpass',2600,.7,.55],['bandpass',900,.6,.25]]){
+    const s=ac.createBufferSource();s.buffer=buf;s.loop=true;const fl=ac.createBiquadFilter();fl.type=type;fl.frequency.value=f;fl.Q.value=q;
+    const gn=ac.createGain();gn.gain.value=g;s.connect(fl);fl.connect(gn);gn.connect(master);s.start();}
+  const cl=Math.floor(ac.sampleRate*.045);clickBuf=ac.createBuffer(1,cl,ac.sampleRate);const c=clickBuf.getChannelData(0);
+  for(let i=0;i<cl;i++)c[i]=(Math.random()*2-1)*Math.pow(1-i/cl,5);
+  return true;
+}
+function audioStep(dt){
+  if(!ac)return;
+  const lvl=ui.snd&&!paused&&!finished?Math.pow(heatAct,1.2)*(.25+.75*Math.min(avgDone,1)):0;
+  master.gain.setTargetAtTime(lvl*.3,ac.currentTime,.12);
+  if(lvl>0&&Math.random()<dt*22*lvl){const s=ac.createBufferSource();s.buffer=clickBuf;s.playbackRate.value=rnd(.5,2);
+    const g=ac.createGain();g.gain.value=rnd(.3,1.6);s.connect(g);g.connect(master);s.start();}
+}
+
+/* ---------- UI ---------- */
+const doneLabel=d=>{const p=Math.round(d*100);return p<12?'Raw':p<35?'Warming':p<60?'Cooking':p<90?'Golden':p<=110?'Crispy':'Charred';};   // labels follow the shown %
+const gf=g=>g<999.5?Math.round(g)+' g':(g/1000).toFixed(2)+' kg',tf=e=>{e=Math.round(e);return Math.floor(e/60)+':'+String(e%60).padStart(2,'0');};
+// the board. final: the end of a run, which is recorded; otherwise (the Leaderboard button) the board as it stands,
+// with the run in progress as a provisional row. Free play's own runs are not recorded: its button shows the board of
+// the last level played
+const BOARD={open:false,final:false,t:0};
+function hideBoard(){BOARD.open=false;$('result').classList.remove('show');$('boardBtn').setAttribute('aria-pressed','false');}
+function showBoard(r,final=true){const st=loadStore(),L=final||RUN.level>0?RUN.level:RUN.lastLevel||1,me={score:Math.floor(r.score),slices:+r.slices.toFixed(1),avg:r.avgSuccess,grams:r.grams,time:r.elapsed,date:Date.now()};
+  const list=(st.levels[L]||[]).slice();let rows;
+  if(!final){const last=(st.d3l||{})[L];rows=[last?{...last,who:'Döner 3000 (last run)',ref:1}:{score:D3_BASELINE[L]||0,who:'Döner 3000 (baseline)',ref:1},
+      ...list.map(x=>({...x,who:'You'})),...(r.slices>0?[{...me,who:(r.mode==='d3'?'Döner 3000':'You')+' (this run, live)',cur:1}]:[])];}
+  else if(r.mode==='d3'){(st.d3l=st.d3l||{})[L]=me;saveStore();rows=[{...me,who:'Döner 3000 (this run)',ref:1,cur:1},...list.map(x=>({...x,who:'You'}))];}
+  else{const last=(st.d3l||{})[L],d3=last?{...last,who:'Döner 3000 (last run)',ref:1}:{score:D3_BASELINE[L]||0,who:'Döner 3000 (baseline)',ref:1};
+    if(L>0){list.push(me);list.sort((a,b)=>b.score-a.score);st.levels[L]=list.slice(0,10);saveStore();}
+    rows=[d3,...(L>0?list:[]).map(x=>({...x,who:'You',cur:x===me})),...(L>0?[]:[{...me,who:'You (not recorded)',cur:1}])];}
+  rows.sort((a,b)=>b.score-a.score);const rank=rows.findIndex(x=>x.cur)+1;BOARD.final=final;
+  $('rHead').textContent=(r.mode==='d3'?'Döner 3000 · '+d3Rpm()+' RPM · ×'+speedMul(d3Rpm()).toFixed(1)+(L>0?' · '+levelName(L)+' board':''):L>0?levelName(L)+' · '+levelRpm(L)+' RPM · ×'+speedMul(levelRpm(L)).toFixed(1):'Free play')+(final?' · spit finished':RUN.level>0?' · leaderboard · live':' board · leaderboard');
+  $('rScore').textContent=Math.floor(r.score);const a=r.avgSuccess||0;
+  $('rGrade').textContent=a>=.95?'Perfect':a>=.85?'Great':a>=.7?'Good':'Needs practice';
+  $('rRank').textContent=rank?'#'+rank+' of '+rows.length:'';$('rScore').title='Customer satisfaction';
+  $('rStats').innerHTML='<dt>From slices</dt><dd>'+r.slices.toFixed(1)+' × '+Math.round(a*100)+' % × 10 × ×'+(a&&r.slices?r.slicePoints/(10*a*r.slices):1).toFixed(1)+' = '+Math.round(r.slicePoints)+'</dd><dt>Time cost</dt><dd>−'+Math.round(r.timePenalty)+'</dd><dt><b>Customer satisfaction</b></dt><dd><b>'+Math.floor(r.score)+'</b></dd>'+
+    '<dt>Slices · success</dt><dd>'+r.slices.toFixed(1)+' · '+Math.round(a*100)+' %</dd><dt>Beef served</dt><dd>'+gf(r.grams)+'</dd>'+
+    '<dt>In the perfect band</dt><dd>'+Math.round((r.inBandShare||0)*100)+' %</dd>'+(r.burntGrams>.5?'<dt>Burnt</dt><dd>'+gf(r.burntGrams)+'</dd>':'')+
+    (r.rawGrams>.5?'<dt>Raw</dt><dd>'+gf(r.rawGrams)+'</dd>':'')+'<dt>Time</dt><dd>'+tf(r.elapsed)+'</dd>'+(L>10&&r.mode!=='d3'?'<dt>Crazy-chef cuts</dt><dd>'+HY.count+' · best streak '+HY.best+'</dd>':'')+
+    (RV.list.length?'<dt>Reviews</dt><dd>'+(RV.list.reduce((a,x)=>a+x.stars,0)/RV.list.length).toFixed(1)+' ★ · '+RV.list.length+'</dd>':'');
+  if(RV.list.length>1){const so=RV.list.slice().sort((a,b)=>b.stars-a.stars),q=x=>'<dt>'+'★'.repeat(x.stars)+'</dt><dd style="text-align:left;grid-column:1/3;color:var(--mute)">“'+x.text.replace(/</g,'&lt;')+'” – '+x.name+'</dd>';
+    $('rStats').innerHTML+=q(so[0])+(so[so.length-1].stars<so[0].stars?q(so[so.length-1]):'');}
+  const show=rows.slice(0,11);if(rank>11)show.push(rows[rank-1]);
+  $('rBoard').innerHTML=show.map(x=>'<li class="'+(x.cur?'me':'')+(x.ref?' ref':'')+'"><b>'+(rows.indexOf(x)+1)+'</b><i>'+x.who+'</i><b>'+x.score+'</b>'+
+    (x.slices!==undefined?'<span>'+x.slices+' slices · '+Math.round((x.avg||0)*100)+' % · '+gf(x.grams)+' · '+tf(x.time)+' · '+new Date(x.date).toLocaleDateString(undefined,{day:'numeric',month:'short'})+'</span>':'<span>reference run of this build</span>')+'</li>').join('')+
+    (final&&L===0&&r.mode!=='d3'?'<li><span>Free play runs are not recorded: pick a level to rank.</span></li>':'')+
+    (!final&&RUN.level===0?'<li><span>Free play is not recorded: this is the '+levelName(L)+' board.</span></li>':'');
+  if(final)untoast();BOARD.open=true;$('result').classList.add('show');$('boardBtn').setAttribute('aria-pressed','true');}
+// customer reviews: feedback on a recent slice, now and then; they do not change the satisfaction
+const REVIEWS={
+  perfect:['Crispy edges, juicy middle. This is the one.','Best döner in town, and I have tried them all.','Thin, golden and still warm. Came back for seconds.','The slices practically shatter. Chef\'s kiss.','Perfectly done all the way through. No notes.','I would marry this kebab.','Caramelised edges, tender inside. Textbook.','My grandmother would approve, and she approves of nothing.','Every bite crunchy and juicy at once. Wow.','Five stars for the carving alone.'],
+  pale:['Nice, but it could have used another turn by the fire.','A little pale. Tasty, just shy of crispy.','Good, though I like my döner with more crunch.','Soft rather than crispy. Close, though.','Decent, a bit underdone at the edges for me.','Almost there: one more minute and it is perfect.','Friendly service, slightly timid browning.','Tender, but I came for the crispy bits.','Solid lunch, not quite golden.','Good flavour, wanted more colour on it.'],
+  thick:['Crispy outside, still pink in the middle. Too thick!','Slices like steaks. The inside was not done.','Thinner slices please, the middle was raw.','Great crust on a slab of underdone beef.','Who cut this, a lumberjack? Pink inside.','Half crispy, half rare. Thinner next time.','The edge was lovely, the core was cold.','Chunky slices, chewy centre. Not my thing.','I asked for döner, got a doorstop.','Brown outside, raw within. Cut thinner!'],
+  dry:['A bit dry. Tasty, but I needed a lot of sauce.','Overdone at the edges, chewy in places.','Crunchy, yes. Maybe a little too crunchy.','Good spices, slightly dried out meat.','Leave it by the burner a bit less, please.','Darker than I like. Still ate all of it.','Edges like crackling. Bit much.','Toasty. The sauce saved it.','Well done, in the steak sense. Too well.','Nice char, but on the dry side.'],
+  burnt:['Burnt. I could taste the charcoal.','Black bits everywhere. Sorry, no.','Did someone fall asleep at the grill?','Charcoal-flavoured döner is not a thing.','My slice was carbonised.','Smelled the smoke from the street. Not in a good way.','Crunchy like a crisp, bitter like regret.','I have had better toast, and it was burnt too.','The edges were literally ash.','Burnt outside and somehow still sad inside.'],
+  raw:['That was raw. I am not brave enough for that.','Pink and cold. Please cook the meat!','They served it before it ever saw the fire.','Not cooked through. I sent it back.','Raw beef in a wrap. Bold choice.','The meat was grey and floppy.','Undercooked. My stomach is filing a complaint.','Raw in the middle, raw on the edges.','I wanted döner, not tartare.','Needed ten more minutes on the spit, at least.'],
+  nearPale:['Really good! A touch more colour and it would be perfect.','Lovely and juicy, just shy of properly crispy.','Great döner, edges could be a bit more golden.','Almost perfect. One more turn by the fire and wow.','Tasty and tender, wanted a little more crunch.','Very good, a tiny bit pale for my taste.','So close to perfect. Slightly soft edges.','Delicious, if a hair underdone.','Nice slices, nearly as crispy as I like them.','Would come back. Just a little more browning please.'],
+  nearDone:['Excellent, a touch on the well-done side.','Great crunch, maybe a moment too long by the fire.','Really good, edges just a little dark.','Crispy and tasty, a hint dry at the tips.','Nearly perfect, very slightly overdone.','Lovely, if a shade darker than ideal.','Great flavour, a bit toasty at the edges.','Very good. A few seconds less and it is perfect.','Crunchy, flavourful, a tiny bit dry.','Top döner, just a touch too crispy.'],
+  slow:['Great meat, but the queue took forever.','Tasty when it finally came. Slow service.','I aged a year waiting for my slice.','Lovely döner, glacial pace.','Waited so long I almost left. Worth it, barely.','The spit turned more often than the queue moved.','Good food, bring a book.','Slow slicing, hungry customers.'],
+  fast:['Spinning like a turbine, sliced in seconds. Amazing.','Fastest döner I ever got, and perfectly crisp.','How is that spit not flying off? Superb.','Lightning service and crispy slices. Wow.','Blink and your wrap is ready. Delicious.','The spit was a blur and the slices were perfect.','Speed and quality. Rare combo.','Served before I finished ordering. Crispy too.']};
+const RV_NAMES=['Mila K.','Tarik B.','Jonas W.','Selin A.','Pavel D.','Noor H.','Lena F.','Emre T.','Ines R.','Kofi M.','Hana S.','Oskar V.','Yara P.','Dario L.','Maren J.','Aziz N.','Tilda E.','Ravi C.','Zehra O.','Bruno G.'];
+const RV={next:4,lastText:'',list:[]};window.__reviews=RV.list;
+const rpick=a=>a[Math.floor(Math.random()*a.length)];
+function reviewSlice(d,succ,thkMM,n){
+  const bad=d<.7||d>1.1;                               // a raw or burnt slice always gets its review
+  if(paused||(!bad&&(SC.el<6||SC.n<RV.next)))return;RV.next=SC.n+3+Math.random()*3;
+  const box=$('reviews');if(box.children.length>=3){if(!bad)return;box.firstChild.remove();}
+  // stars from the slice's mean doneness alone (the "Last slice" readout): the 95-99 % band is 5, then by distance
+  // from it: 4 within 92-102, 3 within 85-106, 2 within 70-110, 1 raw or burnt. Then the comment fits the stars
+  const p=d*100,stars=p>=95&&p<=99?5:p>=92&&p<=102?4:p>=85&&p<=106?3:p>=70&&p<=110?2:1,fast=speedMul(Math.abs(omega)*60/TAU)>=4;
+  let cat=stars===5?'perfect':stars===4?(p<95?'nearPale':'nearDone'):stars===1?(p<70?'raw':'burnt'):p<95?(thkMM>=7?'thick':'pale'):'dry';
+  if(stars>=4&&fast&&Math.random()<.35)cat='fast';
+  else if(stars<=3&&!bad&&SC.n>3&&SC.el/SC.n>9&&Math.random()<.35)cat='slow';
+  let text=rpick(REVIEWS[cat]);if(text===RV.lastText)text=rpick(REVIEWS[cat]);if(text===RV.lastText)text=REVIEWS[cat][(REVIEWS[cat].indexOf(text)+1)%REVIEWS[cat].length];
+  RV.lastText=text;const name=rpick(RV_NAMES);
+  RV.list.push({stars,text,doneness:d,slice:+SC.n.toFixed(1),name});
+  const el=document.createElement('div');el.className='rv';
+  el.innerHTML='<header><span class="av" style="background:hsl('+Math.floor(Math.random()*360)+',55%,68%)">'+name[0]+'</span><b>'+name+'</b><small>just now</small></header>'+
+    '<div class="st" aria-label="'+stars+' of 5 stars">'+'★'.repeat(stars)+'<s>'+'★'.repeat(5-stars)+'</s></div><p></p>';
+  el.querySelector('p').textContent=text;box.appendChild(el);
+  setTimeout(()=>el.classList.add('out'),4300);setTimeout(()=>el.remove(),5000);}
+// Insane hype: the player's own cut (manual or Space) scoring 90-100 (100 q of its mean doneness, the "Last slice"
+// figure) calls out; consecutive ones build a streak, a miss ends it. Feedback only: no satisfaction is added
+const HYPE=["THE CHEF'S CRAZY!!",'ABSOLUTE MADNESS!!','50 RPM AND STILL PERFECT?!','SOMEBODY STOP THIS CHEF!!','UNREAL KNIFE WORK!!','IS THAT EVEN LEGAL?!','KNIFE OF THE GODS!!','THE SPIT FEARS YOU!!','CRISPY PERFECTION!!','THIS CHEF IS ON FIRE!!','NOBODY CUTS LIKE THAT!!','HOLD MY TONGS!!'];
+const HY={streak:0,best:0,count:0,last:'',list:[]};window.__reactions=HY.list;let lastCut=null;
+function hypeCut(d,manual){const cs=100*Math.max(0,quality(d));lastCut=cs;
+  if(RUN.level<=10||D3.on||!manual)return;
+  if(cs<90){HY.streak=0;return;}
+  HY.streak++;HY.count++;HY.best=Math.max(HY.best,HY.streak);
+  let t=rpick(HYPE);if(t===HY.last)t=HYPE[(HYPE.indexOf(t)+1)%HYPE.length];HY.last=t;
+  if(HY.streak>=5)t=t.replace(/!+$/,'')+'!!!';
+  HY.list.push({text:t,cutScore:cs,streak:HY.streak,slice:+SC.n.toFixed(1)});
+  const box=$('hype');box.innerHTML='';const b=document.createElement('b');b.textContent=t;b.style.fontSize=HY.streak>1?'calc(1em + '+Math.min(HY.streak-1,5)*3+'px)':'';box.appendChild(b);
+  if(HY.streak>1){const sm=document.createElement('small');sm.textContent='×'+HY.streak+' STREAK'+(HY.streak>=5?' · UNSTOPPABLE':HY.streak>=3?' · ON FIRE':'');box.appendChild(sm);}
+  clearTimeout(HY.tm);HY.tm=setTimeout(()=>{box.innerHTML='';},1250);
+  if(ui.snd&&ac){const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime;o.type='triangle';o.frequency.setValueAtTime(520,t0);o.frequency.exponentialRampToValueAtTime(1040+80*Math.min(HY.streak,6),t0+.18);
+    g.gain.setValueAtTime(.0001,t0);g.gain.exponentialRampToValueAtTime(.18,t0+.03);g.gain.exponentialRampToValueAtTime(.0001,t0+.4);o.connect(g);g.connect(ac.destination);o.start(t0);o.stop(t0+.42);}}
+function refreshHud(force){
+  $('hRpm').textContent=(Math.abs(omega)*60/TAU).toFixed(1);
+  $('hHeat').textContent=ui.heat;$('hHeatMax').textContent='/ '+Math.max(10,levelHeat(RUN.level)??10);
+  const pct=Math.round(Math.max(avgDone,0)*100),lab=finished?'—':doneLabel(avgDone);
+  $('hDone').textContent=pct+'%';$('hDoneL').textContent=lab;$('oDone').textContent=lab;
+  $('doneBar').style.width=clamp(avgDone/1.2,0,1)*100+'%';
+  $('autoInfo').textContent=!levelAuto(RUN.level)?'Free play only: in a level you slice by hand':ui.auto&&plan?'About one cut every '+plan.tau.toFixed(1)+' s: '+plan.N+' faces, each recut after '+Math.round(plan.tCook)+' s'+(Math.abs(omega)>.05&&plan.tCook<TAU/Math.abs(omega)*.8?'. Too hot for this spin speed: lower the heat or spin faster':''):'Timed so every slice comes off crispy';
+  $('hServed').textContent=Math.abs(SC.n-Math.round(SC.n))<.05?Math.round(SC.n):SC.n.toFixed(1);
+  const pts=SC.pts,pen=TIME_COST*SC.el,mul=speedMul(Math.abs(omega)*60/TAU),score=Math.max(0,pts-pen),avg=SC.n>0?SC.sum/SC.n:null;
+  $('hScore').textContent=Math.floor(score);$('hAvg').textContent='×'+mul.toFixed(1);
+  $('scoreChip').title='Customer satisfaction '+Math.floor(score)+' = slices served × success rate × 10 × speed multiplier − 1 point per second: '+SC.n.toFixed(1)+' × '+(avg===null?'–':Math.round(avg*100)+' %')+' × 10 × spin (now ×'+mul.toFixed(1)+') = '+Math.round(pts)+', − '+Math.round(pen)+' for time. Perfect slices please customers, a faster spin multiplies that, time costs satisfaction.';
+  window.__score={score,multiplier:mul,lastCut,slicePoints:pts,timePenalty:pen,slices:SC.n,avgSuccess:avg,grams,burntGrams:SC.burnt,rawGrams:SC.raw,
+    inBandShare:SC.m>0?SC.band/SC.m:null,elapsed:SC.el,level:RUN.level,mode:RUN.d3?'d3':RUN.auto?'auto':'manual'};
+  if(finished&&scrape<=0&&!SC.shown&&SC.n>0){SC.shown=true;showBoard(window.__score);}
+  else if(BOARD.open&&!BOARD.final&&(BOARD.t-=.1)<=0){BOARD.t=.5;showBoard(window.__score,false);}   // live board, twice a second
+  $('hGrams').textContent=grams<999.5?Math.round(grams)+' g':(grams/1000).toFixed(2)+' kg';
+  $('hCrisp').textContent=lastCrisp<0?'–':Math.round(lastCrisp*100)+'%';$('hCrispL').textContent=lastCrisp<0?'':doneLabel(lastCrisp);
+  $('hLeft').textContent=Math.round(clamp(meatLeft,0,1)*100)+'%';
+}
+const ctl={};   // setters the Döner 3000 mode drives the sliders with
+function bind(id,key,fmt){const el=$(id),out=$('o'+id[0].toUpperCase()+id.slice(1));
+  const f=()=>{ui[key]=+el.value;out.textContent=fmt(ui[key]);};el.addEventListener('input',f);f();
+  ctl[key]=v=>{if(ui[key]!==v){el.value=v;f();}};}
+bind('rpm','rpm',v=>v.toFixed(1)+' RPM');bind('heat','heat',v=>v===0?'Off':String(v));bind('thk','thk',v=>v+' mm');
+$('slice').addEventListener('click',()=>startSlice(true));
+$('resX').addEventListener('click',hideBoard);
+$('boardBtn').addEventListener('click',()=>{if(BOARD.open)hideBoard();else if(SC.shown)showBoard(window.__score,false);else showBoard(window.__score,false);});
+$('rAgain').addEventListener('click',resetAll);
+for(let n=1;n<=11;n++)$('level').add(new Option(levelName(n)+' · '+levelRpm(n)+' RPM · ×'+(n>10?SPEED_TOP_MUL:speedMul(levelRpm(n)).toFixed(1)),n));
+// a level fixes the spin for the whole run (3n RPM, the slider locked); choosing one starts a fresh run
+function lockSpin(){const lh=levelHeat(RUN.level);$('rpm').disabled=D3.on||RUN.level>0;$('heat').disabled=D3.on||lh!==null;
+  if(!levelAuto(RUN.level)){ui.auto=false;$('auto').checked=false;$('auto').disabled=true;}else $('auto').disabled=D3.on;
+  if(RUN.level>0&&!D3.on){setSpin(levelRpm(RUN.level));if(lh!==null)setHeat(lh);}}
+// a heat above the slider's 10 (Insane): the slider is pinned at its end and the label shows the real heat
+function setHeat(v){v=Math.min(v,heatCap());hot('heat','hHeat','hot',v>HEAT_MAX);if(v<=HEAT_MAX){ctl.heat(v);return;}$('heat').value=HEAT_MAX;ui.heat=v;$('oHeat').textContent=String(v);}
+// 50 RPM lies beyond the slider (0-30): the slider is pinned at its end and the label shows the real speed
+function setSpin(v){v=Math.min(v,rpmCap());hot('rpm','hRpm','over',v>RPM_MAX);if(v<=RPM_MAX){ctl.rpm(v);return;}$('rpm').value=RPM_MAX;ui.rpm=v;$('oRpm').textContent=v.toFixed(1)+' RPM';}
+// overdriven controls (Insane): the slider, its value and the HUD chip glow (heat red-hot, spin purple)
+function hot(id,chip,cls,on){for(const el of [$(id),$('o'+id[0].toUpperCase()+id.slice(1)),$(chip).parentNode])el.classList.toggle(cls,on);}
+$('level').addEventListener('change',e=>{const was=RUN.level;RUN.level=+e.target.value;
+  if(levelAuto(was)&&!levelAuto(RUN.level))RUN.auto0=ui.auto;else if(!levelAuto(was)&&levelAuto(RUN.level)&&!D3.on){ui.auto=!!RUN.auto0;$('auto').checked=ui.auto;started=false;}if(RUN.level>0)RUN.lastLevel=RUN.level;$('oLevel').textContent=levelName(RUN.level);
+  const lh=levelHeat(RUN.level);if(lh!==null){if(levelHeat(was)===null)RUN.heat0=ui.heat;}else if(levelHeat(was)!==null)ctl.heat(RUN.heat0??7);
+  if(ui.rpm>rpmCap())setSpin(rpmCap());if(ui.heat>heatCap())setHeat(heatCap());if(was>10&&RUN.level<=10){hot('rpm','hRpm','over',false);hot('heat','hHeat','hot',false);}
+  lockSpin();resetAll();});
+$('auto').addEventListener('change',e=>{ui.auto=e.target.checked;started=false;});
+$('d3k').addEventListener('change',e=>{D3.on=e.target.checked;Object.assign(D3,{ph:0,lv:0,round:0,cnt:0,mt:0,info:'',Pl:null,done:0});LAT.N=0;
+  for(const id of ['heat','thk','auto'])$(id).disabled=D3.on;lockSpin();
+  // switched off mid-run: hand over to plain auto-slice, which holds the heat where it cannot burn
+  if(!D3.on){$('d3kInfo').textContent='Runs spin, heat and carving for perfect slices';
+    if(!finished){if(levelAuto(RUN.level)){ui.auto=true;$('auto').checked=true;started=false;}if(RUN.level>0)setSpin(levelRpm(RUN.level));else if(ui.rpm<4)ctl.rpm(10);if(levelHeat(RUN.level)!==null)setHeat(levelHeat(RUN.level));else if(ui.heat<3)ctl.heat(5);}}});
+$('snd').addEventListener('change',e=>{ui.snd=e.target.checked;
+  if(ui.snd){if(!ac&&!audioInit()){e.target.checked=false;ui.snd=false;toast('Sound is not supported in this browser.');return;}ac.resume();}});
+$('pause').addEventListener('click',()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';if(paused)toast('Paused',true);else if(!finished)untoast();});
+$('reset').addEventListener('click',resetAll);
+// keys work wherever focus is (a clicked button or toggle must not swallow Space); sliders keep their arrow keys
+window.addEventListener('keydown',e=>{if(e.target.type==='range'&&e.code!=='Space')return;
+  if(e.code==='Space'){e.preventDefault();if(!e.repeat)startSlice(true);}else if(e.key==='p'||e.key==='P')$('pause').click();});
+window.addEventListener('keyup',e=>{if(e.code==='Space')e.preventDefault();});
+let drag=null;
+canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);});
+canvas.addEventListener('pointermove',e=>{if(!drag)return;cam.ty=clamp(cam.ty-(e.clientX-drag.x)*.006,-2.7,3.4);cam.tp=clamp(cam.tp+(e.clientY-drag.y)*.004,.04,1.1);drag.x=e.clientX;drag.y=e.clientY;});
+const endDrag=()=>{drag=null;};canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);
+canvas.addEventListener('wheel',e=>{e.preventDefault();cam.td=clamp(cam.td*Math.exp(e.deltaY*.001),3,9);},{passive:false});
+
+/* ---------- loop ---------- */
+initMeat();refreshHud(true);
+let last=performance.now();
+function frame(now){
+  requestAnimationFrame(frame);                        // re-armed first: an error in one frame cannot stop the loop
+  const dt=Math.min((now-last)/1000,.05);last=now;
+  // sim substeps of 1/90 s; while the blade cuts, short enough that the spit turns at most 1.2 degrees in one (50 RPM:
+  // 1/250 s), so a cut swept across rings in one substep cannot step around the cone
+  if(!paused){let left=dt;while(left>1e-5){const s=Math.min(left,slice?Math.min(1/90,.021/Math.max(Math.abs(omega),.1)):1/90);sim(s);left-=s;}}
+  const k=damp(9,dt);cam.yaw+=(cam.ty-cam.yaw)*k;cam.pitch+=(cam.tp-cam.pitch)*k;cam.dist+=(cam.td-cam.dist)*k;
+  audioStep(dt);
+  render();
+  hudT-=dt;if(hudT<=0){hudT=.1;refreshHud();}
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
