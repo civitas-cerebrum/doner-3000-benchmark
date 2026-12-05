@@ -108,7 +108,8 @@ Doneness is shown as a percentage: 0% raw, 95–99% perfectly crispy, above 110%
 | 64 | Time costs one point per second, stopping while paused and at empty. | Measured |
 | 65 | The speed multiplier doubles every 9 RPM, from ×1 at 3 RPM to ×8 at 30 RPM, using the spit's actual speed at the cut. | Measured |
 | 66 | An "Insane" level: 50 RPM, ×15, heat fixed at 15 (1.5 times the power of 10) with the heat slider shown red-hot and the spin slider purple; cutting holds up at that speed. Outside Insane, spin never exceeds 30 RPM and heat never exceeds 10. | Measured |
-| 67 | Customer review cards drop in during play; one to five stars and the comment follow how the slice was cooked; no real review-site branding. | Measured |
+| 67 | Customer review cards drop in during play, each with an invented name, one to five stars and a short comment. A generic card design with no real review-site branding; reviews never change customer satisfaction and never cover the machine. | Measured |
+| 86 | Every review matches the slice it is about: five stars for a slice that reads 95–99%, fewer stars the further off it is, one star for raw or burnt; the comment says what was wrong in the right direction (underdone or overdone). A raw or burnt slice always gets its review. | Measured |
 | 69 | In Insane, a player's cut scoring 90–100 triggers a loud reaction such as "THE CHEF'S CRAZY!!", with streaks. | Measured |
 | 70 | A button shows or hides the leaderboard at any time. | Measured |
 
