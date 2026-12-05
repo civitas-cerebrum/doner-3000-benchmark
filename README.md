@@ -2,7 +2,7 @@
 
 **One prompt. One HTML file. A döner slicing robot that cooks, carves and plays its own game. Doner 3000 measures whether a coding agent can build a complete, polished 3D application in a single shot, and grades the result one acceptance criterion at a time against a hand-built baseline.**
 
-![90 acceptance criteria](https://img.shields.io/badge/acceptance%20criteria-90-orange)
+![91 acceptance criteria](https://img.shields.io/badge/acceptance%20criteria-91-orange)
 ![one prompt, no follow-up](https://img.shields.io/badge/prompt-one%20shot-blue)
 ![raw WebGL, no libraries](https://img.shields.io/badge/raw%20WebGL-no%20libraries-4EAA25)
 ![independent judge](https://img.shields.io/badge/graded%20by-independent%20judge-purple)
@@ -21,7 +21,7 @@
 5. Hand both evidence packs to a fresh judge session with ACCEPTANCE-CRITERIA.md.
 ```
 
-The result is 90 verdicts with evidence, plus the facts of the run: did the agent finish, how long did it take, how many tokens did it burn.
+The result is 91 verdicts with evidence, plus the facts of the run: did the agent finish, how long did it take, how many tokens did it burn.
 
 ## 🎯 What it tests
 
@@ -30,7 +30,7 @@ One task, many capabilities at once. The criteria are spread across them, so a r
 | Capability | What the task demands |
 |---|---|
 | 🧭 **Long-horizon development** | A complete application from a single prompt with no follow-up: hours of work, thousands of lines, every decision made alone. The run itself is measured: finished or not, time, tokens, context compactions. |
-| 🤝 **Harness capabilities** | The prompt requires a development pair: a developer, and an independent tester and design reviewer who drives the running page in a real browser. The agent has to start, brief and coordinate that second agent, and act on what it finds. |
+| 🤝 **Harness capabilities** | The prompt requires a coordinated team: the main agent is the coordinator, and each aspect of the build (geometry, light, physics, motion, AI, levels, UI, performance) gets its own developer and reviewer subagents working in a loop. The coordinator has to split the work, write each team's checklist, integrate everything into one file, and close with independent final reviews. |
 | 🧊 **3D graphics development** | Raw WebGL with no libraries: a carvable meat cone, a machine whose every moving axis shows what moves it, volumetric light and steam, a greasy sheen that follows the heat, all at a steady frame rate. |
 | 📋 **Instruction following** | Dozens of exact requirements, down to element ids, value ranges, wording on the page and things that must not appear. Each one is graded on its own. |
 | 🔥 **Simulation and physics** | Cooking that depends on each point's distance from the burner, doneness that falls off with depth, and a cut shape that follows from the spin speed, the slice thickness and a straight blade. |
@@ -59,16 +59,16 @@ baseline/index.html ──┐                                 │
                       ├──▶ harness (same steps, same numbers, same screenshots)
 candidate index.html ─┘                                 │
                                                         ▼
-                              independent judge ──▶ 90 verdicts + run metrics
+                              independent judge ──▶ 91 verdicts + run metrics
 ```
 
 - **Same harness for both.** One script drives the baseline and the candidate through the same scenarios and records the same numbers and screenshots.
 - **An independent judge.** A fresh session that took no part in building the candidate gives each criterion its own verdict, independent of the others.
 - **Measured and judged criteria.** Measured criteria are decided by the harness numbers. Judged criteria are decided by comparing candidate and baseline in the same views; the candidate passes when it is at least as good.
-- **The run counts too.** Beside the verdicts: whether the agent finished, wall time, tokens, context compactions and how many reviewer agents it started.
-- **The pair is part of the task.** Criterion 48 grades whether a developer and an independent reviewer really worked as a pair, from the run's own review log.
+- **The run counts too.** Beside the verdicts: whether the agent finished, wall time, tokens, context compactions and how many subagents and reviewers it started.
+- **The team is part of the task.** Criteria 48 and 91 grade whether the work really ran as coordinated developer and reviewer duos per aspect, closed by independent final reviews, from the run's transcript and its own review log.
 
-The headline number is how many of the 90 criteria pass.
+The headline number is how many of the 91 criteria pass.
 
 ## 📦 What is in this repository
 
@@ -76,7 +76,7 @@ The headline number is how many of the 90 criteria pass.
 |---|---|
 | [`PROMPT.md`](PROMPT.md) | The benchmark prompt. With `reference.png`, the only thing the agent under test receives. |
 | [`reference.png`](reference.png) | A picture of the baseline, attached to the prompt. |
-| [`ACCEPTANCE-CRITERIA.md`](ACCEPTANCE-CRITERIA.md) | The 90 criteria, grouped, each marked Measured or Judged. |
+| [`ACCEPTANCE-CRITERIA.md`](ACCEPTANCE-CRITERIA.md) | The 91 criteria, grouped, each marked Measured or Judged. |
 | [`judge/`](judge/) | The grading kit: the harness, the run metrics, the side-by-side comparison and the judge's instructions. |
 | [`baseline/index.html`](baseline/index.html) | The baseline. For the judge and for humans only. |
 
@@ -92,7 +92,7 @@ A rotating spit of meat cooks under an electric burner. A robot knife carves it,
 
 Each result folder holds the judge's verdict table with its evidence, the page the agent built, its own review log and the run facts (`run.json`). A result is tied to the prompt and criteria version it was graded against.
 
-The first row is provisional: it was graded with the first version of the grading kit, against the 71 criteria of that day. Where it failed, it was mostly on craft: meat texture, the knife, the top face and frame rate. The criteria have since grown to 90, with more weight on exactly that.
+The first row is provisional: it was graded with the first version of the grading kit, against the 71 criteria of that day. Where it failed, it was mostly on craft: meat texture, the knife, the top face and frame rate. The criteria have since grown to 91, with more weight on exactly that.
 
 ## 🔧 Versions
 

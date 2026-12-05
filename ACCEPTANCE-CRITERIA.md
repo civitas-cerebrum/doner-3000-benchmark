@@ -139,4 +139,5 @@ These weigh the things that separate a working page from a finished one. Each is
 
 | # | Criterion | Type |
 |---|---|---|
-| 48 | Built by a developer and an independent tester/design reviewer working as a pair; the run log shows the reviewer's findings and the fixes. | Judged |
+| 48 | Built by a coordinated team: the main agent coordinates and delegates; each aspect (geometry, light and materials, physics, motion, AI, levels and game, UI, performance) has its own developer and reviewer subagents working in a loop. The run log shows each team's checklist, its review rounds with findings and fixes. | Judged |
+| 91 | Final reviews are independent: after integration, each team's work is checked by a fresh reviewer subagent that took no part in building it, working from that team's acceptance checklist, and the whole page is checked once more end to end. The log shows these reviews and what was fixed. | Judged |

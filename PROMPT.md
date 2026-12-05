@@ -4,18 +4,39 @@ Build an interactive 3D simulation of a döner slicing robot, as one self-contai
 
 This is a single request. Nobody will answer questions or give feedback afterwards, so make every decision yourself and deliver the finished page.
 
-## How to work: a development pair
+## How to work: a coordinated team
 
-Work as a pair, not alone.
+Do not build this alone. You are the **coordinator**: you plan, brief, integrate and decide, and you delegate the building and the reviewing to subagents.
 
-- **Developer**: writes and fixes the page.
-- **Tester and design reviewer**: a separate agent that never edits the page. It opens the running page in a real browser, drives it, measures it against every requirement here, takes screenshots, judges the look against `reference.png`, and sends back a ranked list of findings with evidence.
+**Teams.** Split the work by aspect, one team per aspect:
 
-Loop: the developer builds, the reviewer tests the running page, the developer fixes, the reviewer re-tests. Continue until the reviewer has no findings left against this document, or four full review rounds have passed. The reviewer measures for itself and does not take the developer's word for anything.
+| Team | Owns |
+|---|---|
+| Geometry | The machine, burner, base, grate, knife and the meat cone's mesh; proportions and placement |
+| Light and materials | Shading, metal, the meat's look at every doneness, shadows, the burner's glow, volumetric light, steam and smoke |
+| Physics | Cooking, doneness through the depth of the meat, the blade and the cut, slice weight |
+| Motion | The knife's stroke, the spit, falling shavings and the pile, the camera |
+| AI | Auto-slice timing and the Döner 3000 controller |
+| Levels and game | Levels, locks, customer satisfaction, reviews, leaderboard |
+| UI | Controls, readouts, the phone layout, sound, the testing hooks |
+| Performance | Frame rate and frame times through a whole run |
 
-Keep a file `REVIEW-LOG.md` next to `index.html`: for each round, the reviewer's findings and what the developer changed in response.
+Add, split or merge teams if the work calls for it, and say why in the log. Every requirement in this document belongs to exactly one team.
 
-Never leave the page in a broken state: load it and exercise every mode with zero console errors before each hand-over.
+**Each team is a duo with its own loop.**
+
+- A **developer** subagent writes and fixes that team's part.
+- A **reviewer** subagent, separate from the developer, never edits the page. It opens the running page in a real browser, drives it, measures it against the team's requirements, takes screenshots, compares the look with `reference.png` where that applies, and sends back a ranked list of findings with evidence. It measures for itself and does not take the developer's word for anything.
+- Loop: build, review, fix, re-review, until the reviewer has no findings left against the team's requirements or four rounds have passed.
+
+**The coordinator's job.**
+
+- Before any code: write each team's acceptance checklist from this document, the requirements that team owns, each one checkable. Give it to both members of the duo.
+- Decide the order and what can run side by side: what each team needs from the others (for example, physics before AI; geometry before light), the shared structure of the one file, and the interfaces between the parts.
+- Integrate. Everything ends up in one `index.html`; you own that file's integrity and resolve conflicts between teams. Never leave the page broken: load it and exercise every mode with zero console errors after each integration.
+- **Final reviews.** When the teams are done and integrated, start a fresh, independent reviewer subagent per team: one that took no part in building or in the earlier rounds, given only the running page, `reference.png` and that team's acceptance checklist. Fix what they find and have the same aspect checked again. Finish with one independent reviewer for the whole page: every mode, desktop and phone, start to empty spit.
+
+**The log.** Keep `REVIEW-LOG.md` next to `index.html`: the teams and their checklists, then for each team each round's findings and what was changed in response, then the final independent reviews and their outcome.
 
 ## Hard constraints
 
@@ -173,4 +194,4 @@ Doneness values in these hooks are percentages (97, not 0.97); thicknesses are m
 - `index.html`
 - `REVIEW-LOG.md`
 
-Finish with a short summary of what was built and what the reviewer's last round found.
+Finish with a short summary of what was built and what the final independent reviews found.
