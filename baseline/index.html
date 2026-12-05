@@ -1275,7 +1275,11 @@ let simT=0,steamLvl=0,carY=Y1+.08;
 // (a Döner 3000 run keeps the top's surface under 134 %, at most 16 % of any patch past 130 %); a patch of the meat (one of SMB x SMB: height band
 // and side, in the meat's own frame) smokes only if at least SMK_A of its area is charred, so stray cells make none.
 // The patch's source: its charred share, each charred cell counted more the further past SMK_D it is (x up to 1 near
-// the 140 % that meat tends to and never passes: weight 0.35 + 0.65 x), and its darkness, the mean x of those cells.
+// the 140 % that meat tends to and never passes: weight 0.35 + 0.65 x), and its darkness: how long and how hard its
+// cells have burnt. Each cell keeps a burn dose that grows while it is past SMK_D, by (d - SMK_D) / (140 % - SMK_D) per s,
+// and is gone once the cell is back under SMK_D (carved, or a fresh cone); its darkness is dose / SMK_BURN, up to 1. So a
+// patch that has only just charred gives thin, light grey smoke, which darkens to black as it goes on burning (several
+// seconds at heat 10 with the spit stopped, longer while it turns and each cell only burns as it passes the burner).
 // Once off the meat the smoke is in the room: smokeW is a field in the WORLD frame (SMA angles around the spit axis x
 // SMR height rows, from the foot of the meat to SMX above its top). Every 0.1 s each patch emits into the field at the
 // angles it swept through in that step (the spit turns under the smoke), and the field rises (SMV per s), spreads a
@@ -1283,19 +1287,20 @@ let simT=0,steamLvl=0,carY=Y1+.08;
 // stopped one a straight plume. The shader reads the field at a point's world angle and height (no spit rotation).
 // window.__smoke: the whole surface's source density, x4 (a quarter of it fully charred is full smoke), eased 0.5 s, 0..1;
 // window.__smokeDark: the source's mean darkness, 0..1.
-const SMK_D=1.3,SMK_A=.25,SMB=16,SMA=32,SMR=24,SMX=.8,SMV=.3,SMT=2.5,SMP=(Y1-Y0+SMX)/SMR;
+const SMK_D=1.3,SMK_BURN=3,smokeBurn=new Float32Array((NH+1)*NS),SMK_A=.25,SMB=16,SMA=32,SMR=24,SMX=.8,SMV=.3,SMT=2.5,SMP=(Y1-Y0+SMX)/SMR;
 const smokeW=new Float32Array(SMA*SMR),smokeWD=new Float32Array(SMA*SMR),smokeMap=new Uint8Array(SMA*SMR*2),smokeTex=gl.createTexture();
 let smokeLvl=0,smokeVis=0,smokeT=0,smokeRot=null;
 gl.bindTexture(gl.TEXTURE_2D,smokeTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE_ALPHA,SMA,SMR,0,gl.LUMINANCE_ALPHA,gl.UNSIGNED_BYTE,smokeMap);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-function smokeStep(dt){const sc=new Float32Array(SMB*SMB),sx=new Float32Array(SMB*SMB),sn=new Float32Array(SMB*SMB),sw=new Float32Array(SMB*SMB);let S=0,W=0,X=0;
+function smokeStep(dt){const sc=new Float32Array(SMB*SMB),sx=new Float32Array(SMB*SMB),sn=new Float32Array(SMB*SMB),sw=new Float32Array(SMB*SMB);let S=0,W=0,X=0,N=0;
   for(let j=1;j<NH;j++){const b=Math.min(SMB-1,((j-1)*SMB/(NH-1))|0)*SMB;
     for(let i=0;i<NS;i++){const k=j*NS+i,r=rad[k];if(r<=RMIN+.004)continue;const q=b+((i*SMB/NS)|0);sw[q]+=r;W+=r;
-      if(don[k]>SMK_D){const x=Math.min(1,(don[k]-SMK_D)/(1.37-SMK_D)),c=r*(.35+.65*x);sc[q]+=c;sx[q]+=r*x;sn[q]+=r;}}}
-  for(let q=0;q<SMB*SMB;q++)if(sn[q]<SMK_A*sw[q])sc[q]=sx[q]=sn[q]=0;else{S+=sc[q];X+=sx[q];}   // the area floor
+      if(don[k]>SMK_D){const x=Math.min(1,(don[k]-SMK_D)/(1.37-SMK_D)),c=r*(.35+.65*x);smokeBurn[k]+=dt*(don[k]-SMK_D)/(1.4-SMK_D);
+        sc[q]+=c;sx[q]+=r*Math.min(1,smokeBurn[k]/SMK_BURN);sn[q]+=r;}else smokeBurn[k]=0;}}
+  for(let q=0;q<SMB*SMB;q++)if(sn[q]<SMK_A*sw[q])sc[q]=sx[q]=sn[q]=0;else{S+=sc[q];X+=sx[q];N+=sn[q];}   // the area floor
   const a=damp(2,dt);smokeLvl+=(Math.min(1,(W?S/W:0)*4)-smokeLvl)*a;if(smokeLvl<1e-3&&!S)smokeLvl=0;
-  window.__smoke=smokeLvl;window.__smokeDark=S?Math.min(1,X/S):0;
+  window.__smoke=smokeLvl;window.__smokeDark=N?Math.min(1,X/N):0;   // mean darkness of the smoking cells
   // the field: rise (semi-Lagrangian, linear), spread sideways, fade
   const up=SMV*dt/SMP,f=Math.exp(-dt/SMT),w2=Math.min(.25,.6*dt),nW=new Float32Array(SMA*SMR),nD=new Float32Array(SMA*SMR);
   for(let y=0;y<SMR;y++){const sy=y-up,y0=Math.floor(sy),t=sy-y0;
