@@ -1,13 +1,14 @@
 # Grading kit
 
-Grades a candidate page against the baseline and grades the run that produced it. Four pieces:
+Grades a candidate page against the baseline and grades the run that produced it. Five pieces:
 
 | File | What it does |
 |---|---|
 | `harness.mjs` | Drives one page through fixed scenarios with Playwright and writes `evidence.json` plus screenshots. Same steps for the baseline and the candidate. |
 | `run-metrics.mjs` | Reads the agent's headless transcript and run folder and writes the run facts (time, finished, tokens, compactions, subagents, no-peeking evidence). |
 | `compare.mjs` | Merges baseline and candidate evidence (and run metrics) into one side-by-side pack per criterion. It decides nothing. |
-| `JUDGE.md` | Instructions for the independent judge session that gives the 71 verdicts. |
+| `selfcheck.mjs` | Applies JUDGE.md's absolute floors to one evidence file, to check the kit against the baseline. |
+| `JUDGE.md` | Instructions for the independent judge session that gives the 85 verdicts. |
 
 ## Requirements
 
@@ -34,36 +35,56 @@ node harness.mjs ../baseline/index.html runs/baseline
 node harness.mjs /path/to/candidate/index.html runs/candidate
 ```
 
-About 25 minutes per page. Options:
+About 45 minutes per page with `--parallel=4` (the full Döner 3000 runs take most of it). Options:
 
 - `--quick`: smoke run, about 5 minutes, short time boxes. For checking the kit, never for grading.
 - `--only=static,levels` / `--skip=d3k`: run a subset of scenarios.
+- `--parallel=N`: run up to N scenarios at once after the frame-time scenarios. **Frame-time scenarios (`static`, `d3k`) always run alone and one after another, before the pool starts**, whatever N is; criteria 8, 83 and 84 are graded only from a `d3k` record with `ranAlone: true`. Other scenarios read the page's own clock, so sharing the machine slows them but does not change their numbers. Never grade frame times from a run made while another harness ran on the same machine.
+- `--d3kmax=s`: Döner 3000 time box in seconds (default 900; the baseline empties in about 9 minutes). `--d3klevel=n`: level for `d3kLevel` (default 5).
+- `--lblevel=n`, `--lbmax=s`: level and time box of the leaderboard run (default Insane, 600 s).
+- `--budget=s`: override every scenario's time box (debugging).
 - `--headed`: show the browser.
 
-The harness uses only the public interface from `PROMPT.md`: the control and readout ids, `window.__score`, `__reviews`, `__reactions`, the Space and P keys, and drag and wheel on the largest canvas. A missing id or hook is recorded in each scenario's `missing` list; the run continues. Every scenario runs in a fresh browser context (fresh storage) with a time box, and records console errors, page errors and every non-file network request. The page's real clock is sampled; no time-warp hook is used.
+The harness uses only the public interface from `PROMPT.md`: the control and readout ids (including the phone's `menuBtn`, `menu` and `d3kQuick`), `window.__score`, `__slices`, `__reviews`, `__reactions`, the Space and P keys, and drag and wheel on the largest canvas. It also reads `window.__score.last` when present; that is recorded as optional, not required. Hook doneness may be a fraction or a percent: it is normalised to percent and the unit recorded. The desktop viewport is 1600 × 1000. A missing id or hook is recorded in each scenario's `missing` list; the run continues. Every scenario runs in a fresh browser context (fresh storage) with a time box, and records console errors, page errors and every non-file network request. The page's real clock is sampled; no time-warp hook is used.
 
 Scenarios and what they record:
 
 | Scenario | Records |
 |---|---|
-| `static` | Source scan (script src, link href, imports, fetch-like calls, URLs), file hash and size, canvas context types, each id's element type, range min/max/step, level options, hook shapes, visible text containing "score", review-site names, idle frame times. |
+| `static` | Runs alone. Source scan (script src, link href except data-URI favicons, imports, fetch-like calls, URLs), file hash and size, canvas context types, each id's element type, range min/max/step, level options, hook shapes, visible text containing "score", review-site names, idle frame times. |
 | `freeplay` | A raw slice (heat 0, 15 mm), cooked slices, a burnt slice (waits for surface ≥ 115 %), then 3 mm and 15 mm slices. Per slice: doneness readout, grams, thickness readout, `__score` before and after, points change vs 10 × success × multiplier × fraction, the score identity, all `__reviews`. |
-| `depth` | Two identically cooked cones cut at 3 mm and 15 mm: surface doneness before and after, first and second slice doneness and points. |
-| `keyboard` | Space with focus on body and every control (sliced? side effects?), P with focus on several controls (elapsed stops and resumes?). |
+| `depth` | Two fresh cones cooked at heat 6, 10 RPM until the surface reads 97 %, then cut at 3 mm and 15 mm: surface doneness before, +0.3 s and +2 s, first and second slice doneness and points. (Replaces the earlier heat-10 version, which burnt the surface before the cut.) |
+| `keyboard` | Space with focus on body and every control (sliced? side effects?), P with focus on every control as well (elapsed stops and resumes?). |
 | `pause` | In level 1: elapsed and time penalty running, paused, resumed; slicing while paused; pause button label. |
 | `reset` | Readouts before and after reset. |
-| `auto` | Auto-slice at (30 RPM, heat 10, 3 mm), (4, 7, 8) and (15, 5, 15): plan text, per-slice doneness sequence, max surface doneness, doneness words, end shapes. |
-| `d3k` | Döner 3000 in free play until empty or 7 min: slider values and locks over time, thickness readouts, per-slice doneness and fractions, gaps, time to empty, status-line changes, end state, frame-time percentiles, shots at 75/50/25/10 % left. |
-| `d3koff` | Switches Döner 3000 off mid-run: slider state, spin and heat after, a manual slice. |
+| `auto` | Auto-slice at (30 RPM, heat 10, 3 mm), (4, 7, 8) and (15, 5, 15): plan text, per-slice doneness sequence, max surface doneness, doneness words, end shapes, and the thickness actually cut against the slider (grams per slice relative to the 3 mm setting, mm in the plan line, `__slices` thickness). |
+| `d3k` | Runs alone. Döner 3000 in free play until empty or 15 min: slider values and locks over time, thickness readouts, per-slice doneness and fractions, gaps, time to empty, status-line changes, end state, frame-time stats for the whole run and per third (fps, share under 20 ms, frames over 100 ms), Slice disabled share, shots at 75/50/25/10 % left. |
+| `d3kLevel` | The same run inside a level (default 5) to empty; frame times not graded. |
+| `d3kUneven` | Three 15 mm cuts with the spit stopped make an uneven cone; Döner 3000 is switched on over it; shots at 0/20/40/60/90 s and its slices (criterion 74). |
+| `emptyFree` | Free play, manual 15 mm cuts at 30 RPM to empty; spin and heat after empty (criterion 29, every mode). |
+| `recess` | A hand-cut recess (three 15 mm strokes, spit stopped) roasting at heat 8, shots at 0/15/30/45 s, beside a smooth fresh cone with the same roast (criterion 72). |
+| `craft` | Fixed close-ups for 75–82 and 85, identical controls and gestures on both pages: whole scene, raw cone, crispy cone, fresh cut face, knife at the meat, pile, charred patch, motion burst, panel. |
+| `d3koff` | Switches Döner 3000 off mid-run: Slice disabled while running, slider and Slice state after, spin and heat after (vs the heat before it was switched on), a manual slice, Space after off. |
 | `levels` | Every level: slider values and locks, readouts, multiplier, auto-slice lock, Insane slider styles and shots; Döner 3000 inside levels 2 and Insane; free play pushed to 50 RPM / heat 15; Insane → level 10 limits. |
-| `insane` | 25 thin cuts in Insane: doneness, `lastCut`, new `__reactions` with streaks, a reaction screenshot. |
+| `insane` | Up to 40 thin cuts in Insane, starting at once and cutting every 0.3–0.9 s so cuts qualify before the cone chars: doneness, cut score (`lastCut`) per cut, qualifying cuts with and without a reaction, streaks, a reaction screenshot. |
 | `multiplier` | Multiplier and points at 3, 12, 21, 30 RPM. |
-| `leaderboard` | A player run to empty in Insane (thick slices): end card text and shot, elapsed after empty, localStorage before and after reload, board toggle after reload and mid-run (elapsed keeps running). |
+| `leaderboard` | A player run to empty in Insane (thick slices, 10 min box): spin and heat after empty, end card text and shot, elapsed after empty, localStorage before and after reload, board toggle after reload and mid-run (elapsed keeps running). |
 | `storageBlocked` | Same page with localStorage throwing: errors, a slice, the board. |
 | `sound` | Loudness (RMS from an analyser tapped onto the page's audio output) off, on at heat 2, heat 10, off again. |
-| `phone` | 390 × 844: horizontal overflow, clipped or covered controls, overlaps, canvas above controls, screenshots. |
+| `phone` | 390 × 844: horizontal overflow, page scroll, clipped or covered controls, overlaps, screenshots. Opens `menuBtn` when present and records, per control, how it is reached (`direct`, `via menu`, `via d3kQuick`, `UNREACHABLE`), whether Slice stays uncovered with the sheet open and whether Escape closes it. A page without `menuBtn` is measured as it is (controls below the scene). |
 | `views` | Fixed gestures after carving: mid-stroke burst, orbit strip (8 × 130 px), drag up/down, zoomed-in orbit strip, top, zoom and pitch limits. Each judged view (burner, knife, grate, pile, top face, rear) is picked from these frames, the same frames for both pages. |
 | `cook` | Spit stopped at heat 10 (one side faces the burner) with an orbit strip, then turning; top face before and after a side cut. |
+
+## Kit self-check (after any change to the kit, the baseline or the criteria)
+
+Run the full harness on the baseline and apply JUDGE.md's floors to it:
+
+```sh
+node harness.mjs ../baseline/index.html runs/selfcheck --parallel=4
+node selfcheck.mjs runs/selfcheck/evidence.json
+```
+
+Every measured floor should pass on the baseline. A miss means the floor is stricter than the baseline: relax it in JUDGE.md to the baseline's number (the rule is "at least as good as the baseline, and not worse than the floor"). Do not edit the baseline page while the self-check runs: each scenario reloads the file, so a change mid-run mixes two versions (record `shasum -a 256` before and after).
 
 ## 2. Collect the run metrics (candidate)
 
