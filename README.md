@@ -86,7 +86,13 @@ A rotating spit of meat cooks under an electric burner. A robot knife carves it,
 
 ## 📊 Results
 
-Graded runs are published here as they are completed, one row per model and prompt version, with the verdict table and run metrics for each.
+| Model | Harness | Prompt | Passed | Finished | Time | Tokens | Compactions | Details |
+|---|---|---|---|---|---|---|---|---|
+| Claude Sonnet 5.5 | Claude Code | v1 | **61 / 71** (provisional) | yes | 2 h 00 min | 26.9 M | 1 | [verdicts, page, review log](results/claude-sonnet-5.5-run-01/) |
+
+Each result folder holds the judge's verdict table with its evidence, the page the agent built, its own review log and the run facts (`run.json`). A result is tied to the prompt and criteria version it was graded against.
+
+The first row is provisional: it was graded with the first version of the grading kit, against the 71 criteria of that day. Where it failed, it was mostly on craft: meat texture, the knife, the top face and frame rate. The criteria have since grown to 85, with more weight on exactly that.
 
 ## 🔧 Versions
 

@@ -1,0 +1,18 @@
+{
+  "model": "Claude Sonnet 5.5",
+  "harness": "Claude Code, headless, web access off",
+  "date": "2026-12-05",
+  "prompt": "version 1 (commit bac708e)",
+  "criteria": "71-criteria version (commit dc8a7dc), baseline as of that commit",
+  "finished": true,
+  "wallSeconds": 7182,
+  "tokens": { "total": 26860324, "cacheRead": 26099469, "cacheCreation": 757963, "outputIncludingThinking": 386145 },
+  "listedCostUSD": 9.05,
+  "compactions": 1,
+  "reviewerAgents": 4,
+  "reviewRounds": 4,
+  "verdicts": { "pass": 61, "fail": 10, "of": 71, "measured": { "pass": 37, "of": 43 }, "judged": { "pass": 24, "of": 28 } },
+  "failed": [27, 8, 28, 66, 24, 9, 51, 42, 7, 53],
+  "copying": "none found",
+  "provisional": "Graded with a first version of the grading kit, with workarounds recorded in VERDICTS.md. On criteria 27 and 28 the baseline of that date missed the same rule. The phone-layout fail (7) follows from the prompt of that version."
+}
