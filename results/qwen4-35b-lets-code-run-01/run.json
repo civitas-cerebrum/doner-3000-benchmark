@@ -3,16 +3,17 @@
   "harness": "lets-code (pi), interactive, thinking level high, web access off",
   "date": "2026-12-06",
   "prompt": "version 5 (commit 8197d7e)",
-  "finished": false,
-  "outcome": "did not finish: disturbed from outside, not graded",
-  "wallSeconds": 26700,
-  "modelRequests": 1195,
-  "tokens": { "input": 123522890, "output": 684939 },
-  "subagents": { "developers": 4, "reviewers": 0 },
-  "disturbances": [
-    "the four developer subagents were terminated from outside after 61 minutes (exit code 143), before any review round",
-    "the model server went down under the run after 7 h 25 min (502 Bad Gateway); the session stopped on that error"
+  "finished": true,
+  "workingSeconds": 45500,
+  "wallSeconds": 60660,
+  "timeNote": "12 h 38 min inside the coordinator's turns; 16 h 51 min from start to end. The difference is time the session stood still after backend failures until it was resumed. The model was answering requests for roughly 8 to 10 of those hours.",
+  "modelRequests": 2558,
+  "tokens": { "input": 439720609, "output": 1301297, "inputBySubagents": 244318686 },
+  "subagents": { "developers": 7, "reviewers": 4, "reviewersThatFinished": 0 },
+  "backendFailures": [
+    "four developer subagents were terminated from outside after 61 minutes (exit code 143)",
+    "the model server returned 502 Bad Gateway at 07:44 and at 13:20; the session stopped on the error each time and was resumed with a bare 'resume'",
+    "the 13:20 failure killed all four running reviewers; the coordinator did not start them again"
   ],
-  "observed": "Interface, controls, readouts and review cards are complete and load without errors. The 3D scene is not usable: no recognisable machine, very low resolution, and the surface readout shows 147% Raw.",
-  "verdicts": null
+  "verdicts": "grading in progress"
 }

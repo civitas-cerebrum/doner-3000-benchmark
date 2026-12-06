@@ -90,7 +90,7 @@ A rotating spit of meat cooks under an electric burner. A robot knife carves it,
 |---|---|---|---|---|---|---|---|---|
 | Claude Sonnet 5.5 | Claude Code | v1 | **61 / 71** (provisional) | yes | 2 h 00 min | 26.9 M | 1 | [verdicts, page, review log](results/claude-sonnet-5.5-run-01/) |
 | Claude Sonnet 5.5 | Claude Code | v5 | **79 / 93** | yes | 2 h 28 min | 70.3 M | 0 | [verdicts, page, review log](results/claude-sonnet-5.5-run-02/) |
-| Qwen4-35B (self-hosted) | lets-code | v5 | not graded | **no** (disturbed: server outage) | 7 h 25 min | 124 M | – | [page, review log, notes](results/qwen4-35b-lets-code-run-01/) |
+| Qwen4-35B (self-hosted) | lets-code | v5 | grading in progress | yes | 12 h 38 min | 441 M | – | [page, review log, run facts](results/qwen4-35b-lets-code-run-01/) |
 
 Each result folder holds the judge's verdict table with its evidence, the page the agent built, its own review log and the run facts (`run.json`). A result is tied to the prompt and criteria version it was graded against.
 

@@ -1,11 +1,7 @@
-# Qwen4-35B in lets-code, run 01: did not finish
+# Qwen4-35B in lets-code, run 01
 
-This run is published for the record and is not graded.
+A finished run on a self-hosted model. `index.html` is the page it delivered, `REVIEW-LOG.md` its own log, `run.json` the run facts, `screenshot.png` the page one minute into a Döner 3000 run at level 10.
 
-- The coordinator split the work into four developer teams and wrote a contract and per-team checklists (`REVIEW-LOG.md`).
-- The four developers were terminated from outside after 61 minutes, before any review round. The coordinator carried on alone.
-- After 7 h 25 min the model server went down and the session stopped on the error.
+The run was interrupted by backend failures, not by the model: its first four developers were terminated from outside, and the model server went down twice. Each time the session was resumed with a bare "resume" and no other help. The time and token figures include the work that had to be redone.
 
-`index.html` is the page as it stood at that moment; `screenshot.png` shows it after 25 seconds at full heat and one manual slice. The interface is complete; the 3D scene is not usable.
-
-Two earlier attempts on the same day ended the same way (a 30-minute subagent time limit, and server outages). A clean run needs a model server that stays up for the length of the run.
+Grading against the criteria is in progress; the verdict table will be added here.

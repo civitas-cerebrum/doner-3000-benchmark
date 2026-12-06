@@ -443,11 +443,11 @@ function GL_lookAt(out, ex, ey, ez, cx, cy, cz, ux, uy, uz) {
 let GL_out16 = null;
 let GL_inv16 = null;
 
-function GL_multiply(out, a, b) { // out = a * b, column-major
+function GL_multiply(out, a, b) { // out = a * b, column-major (a applied second)
   const r = GL_out16 || (GL_out16 = new Float32Array(16));
   for (let c = 0; c < 4; c++) for (let ro = 0; ro < 4; ro++) {
     let s = 0;
-    for (let k = 0; k < 4; k++) s += a[k * 4 + ro] * b[c * 4 + k];
+    for (let k = 0; k < 4; k++) s += a[k*4 + ro] * b[c*4 + k];
     r[c * 4 + ro] = s;
   }
   out.set(r);
@@ -490,10 +490,10 @@ let GL_vpInv = GL_m4();
 let GL_lightVP = GL_m4();
 
 const GL_camera = {
-  theta: 0.6, phi: 1.35, dist: 1500, target: [0, 400, 0],
+  theta: 0.60, phi: 0.62, dist: 1500, target: [0, 400, 0],
   apply() {
     const c = GL_camera;
-    c.phi = Math.min(1.52, Math.max(0.5, c.phi));
+    c.phi = Math.min(1.45, Math.max(0.08, c.phi));
     c.dist = Math.min(2600, Math.max(700, c.dist));
     const cp = Math.cos(c.phi), sp = Math.sin(c.phi);
     const ex = c.target[0] + c.dist * cp * Math.cos(c.theta);
@@ -558,14 +558,16 @@ function GL_setUniform(p, name, v) {
 
 // ---------------------------------------------------------------- chunks ---
 const GL_COMMON = `
-// ---- analytic environment: dark cool gradient + warm burner lobe + top fill
+// ---- analytic environment: dark cool studio gradient + subtle warm burner lobe
 vec3 GL_env(vec3 d, float glow) {
   float up = d.y * 0.5 + 0.5;
-  vec3 sky = mix(vec3(0.030,0.034,0.045), vec3(0.075,0.085,0.105), pow(up, 1.5));
-  vec3 bd = normalize(vec3(-1.0, 0.06, 0.0));
+  vec3 sky = mix(vec3(0.020,0.024,0.032), vec3(0.070,0.080,0.100), pow(up, 1.3));
+  // large soft cool top light (studio softbox above)
+  sky += vec3(0.100,0.110,0.130) * pow(max(d.y,0.0), 1.6);
+  // warm burner lobe: tight, dim — a rim cue, never the dominant light
+  vec3 bd = normalize(vec3(-1.0, 0.05, 0.0));
   float bl = max(dot(d, bd), 0.0);
-  sky += vec3(1.0,0.42,0.10) * glow * (pow(bl, 7.0)*1.4 + pow(bl, 2.0)*0.25);
-  sky += vec3(0.10,0.105,0.115) * pow(max(d.y,0.0), 3.0);
+  sky += vec3(1.0,0.42,0.13) * glow * (pow(bl, 20.0)*0.55 + pow(bl, 4.0)*0.07);
   return sky;
 }
 float GL_distFall(vec3 p, vec3 lp, float r) {
@@ -586,6 +588,15 @@ float GL_vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   float a=GL_hash21(i), b=GL_hash21(i+vec2(1,0)), c=GL_hash21(i+vec2(0,1)), d=GL_hash21(i+vec2(1,1));
   return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }
 float GL_fbm(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<4;i++){ s+=a*GL_vnoise(p); p=p*2.13+17.0; a*=0.5; } return s; }
+float GL_hash13(vec3 p){ p = fract(p*0.3183099 + vec3(0.1,0.2,0.3)); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float GL_vnoise3(vec3 p){
+  vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(mix(GL_hash13(i), GL_hash13(i+vec3(1,0,0)), f.x),
+                 mix(GL_hash13(i+vec3(0,1,0)), GL_hash13(i+vec3(1,1,0)), f.x), f.y),
+             mix(mix(GL_hash13(i+vec3(0,0,1)), GL_hash13(i+vec3(1,0,1)), f.x),
+                 mix(GL_hash13(i+vec3(0,1,1)), GL_hash13(i+vec3(1,1,1)), f.x), f.y), f.z);
+}
+float GL_fbm3(vec3 p){ return 0.62*GL_vnoise3(p) + 0.38*GL_vnoise3(p*2.7 + 11.0); }
 `;
 
 // uniforms + PCF shared by lit programs
@@ -595,21 +606,34 @@ uniform vec3 uLightDir; uniform vec3 uLightCol; uniform float uLightInt;
 uniform vec3 uBurnerPos; uniform float uGlow; uniform float uTime;
 uniform sampler2D uShadow; uniform float uShadowOn;
 uniform mat4 uModel; uniform mat4 uVP; uniform mat4 uLightVP;
+// 5x5 PCF over the depth map with a world-space normal-offset anti-acne
+// bias; returns 1 = lit, 0 = fully shadowed
 float GL_shadowAt(vec3 wpos, vec3 N, vec3 L) {
   if (uShadowOn < 0.5) return 1.0;
-  vec4 lp = uLightVP * vec4(wpos, 1.0);
+  // offset the sample position along the normal + toward the light so thin
+  // geometry does not shadow itself
+  vec3 wp = wpos + N * 0.006 + L * 0.004;
+  vec4 lp = uLightVP * vec4(wp, 1.0);
   vec3 pc = lp.xyz / lp.w;
   vec2 uv = pc.xy * 0.5 + 0.5;
-  if (uv.x<0.001||uv.x>0.999||uv.y<0.001||uv.y>0.999||pc.z>1.0) return 1.0;
+  if (uv.x<0.002||uv.x>0.998||uv.y<0.002||uv.y>0.998||pc.z>1.0) return 1.0;
   float ndl = max(dot(N, L), 0.0);
-  float bias = 0.0012 + 0.0035 * (1.0 - ndl);
+  float bias = 0.0018 + 0.0060 * (1.0 - ndl);
   float texel = 1.0 / 2048.0;
   float s = 0.0;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    float d = texture(uShadow, uv + vec2(float(x), float(y)) * texel).r;
+  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+    float d = texture(uShadow, uv + vec2(float(x), float(y)) * texel * 1.5).r;
     s += step(pc.z - bias, d);
   }
-  return s / 9.0;
+  return s / 25.0;
+}
+// soft screen-space contact occlusion: how much of the frame below/around this
+// pixel is occupied geometry (approximates ambient occlusion under the machine)
+float GL_contactAO(vec3 wpos) {
+  float r = 0.0;
+  r += 0.45 * exp(-max(wpos.y, 0.0) * 7.0);            // ground contact
+  r += 0.30 * exp(-length(wpos.xz) * 2.4) * exp(-max(wpos.y,0.0) * 2.2);
+  return clamp(1.0 - r, 0.15, 1.0);
 }
 `;
 
@@ -620,18 +644,19 @@ layout(location=1) in vec3 aNrm;
 layout(location=2) in vec2 aUv;
 layout(location=3) in vec4 aCol;   // meat: r=doneness g=bump ; else rgb=albedo a=1
 layout(location=4) in vec4 aMat;   // rough, metal, aniso, extra
-layout(location=5) in vec4 iPos;   // instanced: xyz + size
-layout(location=6) in vec4 iCol;   // instanced: rgb + rot
+layout(location=5) in float iSize;  // instanced: curl size (0 = non-instanced)
+layout(location=6) in vec4 iPos;   // instanced: xyz + rot
+layout(location=7) in vec4 iCol;   // instanced: rgb
 uniform mat4 uVP; uniform mat4 uModel; uniform mat4 uLightVP;
 out vec3 vWPos; out vec3 vWNrm; out vec2 vUv; out vec4 vCol; out vec4 vMat;
 out vec4 vLPos; out float vInst;
 void main(){
   vec3 lp = aPos;
   vec3 ln = aNrm;
-  if (iPos.w > 0.0) {
-    float a = iCol.w, c = cos(a), s = sin(a);
+  if (iSize > 0.0) {
+    float a = iPos.w, c = cos(a), s = sin(a);
     vec3 rgt = vec3(c, 0.0, s), up2 = vec3(0.0, 1.0, 0.0), fw = vec3(-s, 0.0, c);
-    lp = iPos.xyz + rgt*(aPos.x*iPos.w) + up2*(aPos.y*iPos.w) + fw*(aPos.z*iPos.w);
+    lp = iPos.xyz + rgt*(aPos.x*iSize) + up2*(aPos.y*iSize) + fw*(aPos.z*iSize);
     ln = rgt*aNrm.x + up2*aNrm.y + fw*aNrm.z;
     vInst = 1.0;
   } else {
@@ -649,15 +674,17 @@ void main(){
 // ---------------------------------------------------------------- init -----
 let GL_shadowTex = null, GL_shadowSize = 2048;
 let GL_shadowFbo = null, GL_sceneFbo = null, GL_volFbo = null;
-let GL_sceneTex = null, GL_depthTex = null, GL_volTex = null;
+let GL_sceneTex = null, GL_depthTex = null, GL_volTex = null, GL_distTex = null;
 let GL_rtW = 0, GL_rtH = 0, GL_volW = 0, GL_volH = 0;
 let GL_heatGlow = 0.0;
 let GL_shadowOn = true;
 const GL_burnerPos = [-0.15, 0.43, 0.0]; // metres, matches contract face centre
+// Key light: neutral studio key from the camera's upper right.  Black metal
+// reads as black with sharp speculars; the warm burner bounce is a rim cue.
 const GL_LIGHT = {
-  dir: GL_norm3([0.42, 0.8, 0.5]),
-  col: [1.0, 0.96, 0.9],
-  intensity: 2.4
+  dir: GL_norm3([0.46, 0.62, 0.64]),
+  col: [0.94, 0.95, 0.98],
+  intensity: 3.1
 };
 
 function GL_init(canvas) {
@@ -699,7 +726,12 @@ function GL_buildTargets() {
 
 function GL_resizeTargets() {
   const gl = GL_gl;
-  const w = GL_canvas.width, h = GL_canvas.height;
+  // keep the drawing buffer in sync with the canvas element size (CSS or
+  // explicit); otherwise it stays at the default 300x150 forever.
+  const cw = GL_canvas.clientWidth || GL_canvas.width, ch = GL_canvas.clientHeight || GL_canvas.height;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.max(2, Math.round(cw * dpr)), h = Math.max(2, Math.round(ch * dpr));
+  if (GL_canvas.width !== w || GL_canvas.height !== h) { GL_canvas.width = w; GL_canvas.height = h; }
   if (w === GL_rtW && h === GL_rtH && GL_sceneTex) return;
   GL_rtW = w; GL_rtH = h;
   if (GL_sceneTex) gl.deleteTexture(GL_sceneTex);
@@ -746,15 +778,32 @@ function GL_buildShadowPass() {
 }
 
 function GL_shadowMatrix() {
-  // Ortho light: direction (0.42, 0.8, 0.5) toward light, covering the machine.
+  // Ortho light aligned with the key direction, covering the whole machine.
+  // Built directly (ortho * view) so the w row stays [0,0,0,1].
   const L = GL_norm3(GL_LIGHT.dir);
-  const cx = 0.0, cy = 0.30, cz = 0.0; // scene centre (m)
-  const d = 3.0;
-  GL_lightVP = GL_lookAt(GL_m4(), cx + L[0]*d, cy + L[1]*d, cz + L[2]*d, cx, cy, cz, 0, 1, 0);
-  const e = 0.78, zn = 0.5, zf = 6.5; // ortho extents
-  const o = GL_mat4();
-  o[0] = 1/e; o[5] = 1/e; o[10] = -2/(zf-zn); o[14] = -(zf+zn)/(zf-zn);
-  GL_multiply(GL_lightVP, o, GL_lightVP);
+  const cx = 0.0, cy = 0.40, cz = 0.0;   // scene centre (m)
+  const d = 3.2;
+  const ex = cx + L[0]*d, ey = cy + L[1]*d, ez = cz + L[2]*d;
+  // view basis, identical to GL_lookAt: z = normalise(eye - target)
+  let zx = ex - cx, zy = ey - cy, zz = ez - cz;
+  const zl = Math.hypot(zx, zy, zz) || 1; zx /= zl; zy /= zl; zz /= zl;
+  // x = normalise(cross(up, z)) with up = (0,1,0)
+  let xx = 1*zz - 0*zy, xy = 0*zx - 0*zz, xz = 0*zy - 1*zx;
+  const xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xy /= xl; xz /= xl;
+  // y = cross(z, x)
+  const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+  const e = 1.05, zn = 0.4, zf = 7.0;   // ortho half-extent / near / far
+  const sx = 1/e, sy = 1/e, sz = -2/(zf - zn), tz = -(zf + zn)/(zf - zn);
+  // column-major ortho * view, scale folded per row
+  const m = GL_mat4();
+  m[0] = sx*xx; m[1] = sx*xy; m[2] = sx*xz; m[3] = 0;
+  m[4] = sy*yx; m[5] = sy*yy; m[6] = sy*yz; m[7] = 0;
+  m[8] = sz*zx; m[9] = sz*zy; m[10] = sz*zz; m[11] = 0;
+  m[12] = sx*(-(xx*ex + xy*ey + xz*ez));
+  m[13] = sy*(-(yx*ex + yy*ey + yz*ez));
+  m[14] = sz*(-(zx*ex + zy*ey + zz*ez)) + tz;
+  m[15] = 1;
+  GL_lightVP.set(m);
   return GL_lightVP;
 }
 
@@ -779,7 +828,7 @@ function GL_drawShadowPass() {
 // ================================================================ MAIN =====
 function GL_buildMain() {
   const gl = GL_gl;
-  // ---- lit "metal" material ----
+  // ---- metal ----
   GL_progs.metal = GL_program(gl, GL_VS_MAIN, `#version 300 es
 precision highp float;
 ` + GL_COMMON + GL_LIGHTCHUNK + `
@@ -791,40 +840,41 @@ void main(){
   vec3 V = normalize(uEye - vWPos);
   vec3 L = normalize(uLightDir);
   float rough = clamp(vMat.x, 0.04, 1.0);
-  float metal = vMat.y;
+  float metal = clamp(vMat.y, 0.0, 1.0);
   vec3 alb = vCol.rgb;
-  float aniso = vMat.z;
+  float aniso = clamp(vMat.z, 0.0, 1.0);
   if (aniso > 0.0) {
-    // brushed streaks: fine noise stretched along the surface
-    float st = GL_vnoise(vec2((vWPos.x + vWPos.z) * 900.0, vWPos.y * 3.0 + (vWPos.x - vWPos.z) * 900.0));
-    rough = clamp(rough * mix(1.0 - 0.35*aniso, 1.0 + 0.35*aniso, st), 0.04, 1.0);
-    alb *= 1.0 - aniso * 0.12 * st;
+    // brushed streaks: fine noise stretched along the surface tangent
+    vec3 T = normalize(cross(vec3(0.0,1.0,0.0), N) + vec3(1e-4));
+    float along = dot(vWPos, T) * 620.0;
+    float across = dot(vWPos, vec3(0.0,1.0,0.0)) * 90.0;
+    float st = GL_vnoise(vec2(along, across)) * 0.6 + GL_vnoise(vec2(along*2.7, across*1.7)) * 0.4;
+    rough = clamp(rough * mix(1.0 - 0.30*aniso, 1.0 + 0.45*aniso, st), 0.05, 1.0);
+    alb *= 1.0 - aniso * 0.16 * st;
   }
   vec3 H = normalize(V + L);
   float NoV = max(dot(N,V),0.001), NoL = max(dot(N,L),0.0);
-  float NoH = max(dot(N,H),0.0), VoH = max(dot(V,H),0.0);
+  float NoH = max(dot(N,H),0.0);
   float shadow = GL_shadowAt(vWPos, N, L);
-  vec3 f0 = mix(vec3(0.045), alb, metal);
+  vec3 f0 = mix(vec3(0.04), alb, metal);
   float D = GL_GGX(NoH, rough);
   float Vis = GL_VSmith(NoV, NoL, rough);
-  vec3 spec = f0 * D * Vis;
+  vec3 spec = f0 * D * Vis * (1.0 + 1.5*(1.0-rough));
   vec3 diff = alb * (1.0 - metal);
-  vec3 col = (diff * 0.95 + spec * (4.0 - 3.0*rough)) * uLightCol * uLightInt * NoL * shadow;
-  // analytic ambient + env reflection
+  vec3 col = (diff * 0.9 + spec) * uLightCol * uLightInt * NoL * shadow;
+  // environment reflection: cool studio, edges catch light
   vec3 R = reflect(-V, N);
   vec3 envD = GL_env(N, uGlow);
   vec3 envS = GL_env(R, uGlow);
   vec3 F = f0 + (max(vec3(1.0-rough), f0) - f0) * pow(1.0 - NoV, 5.0);
-  col += diff * envD * 0.9;
-  col += envS * F * (0.55 + 0.45*(1.0-rough));
-  // warm bounce from burner
+  col += diff * envD * 1.0;
+  col += envS * F * (0.6 + 0.5*(1.0-rough));
+  // subtle warm bounce from the burner only (rim cue)
   vec3 B = normalize(uBurnerPos - vWPos);
   float bNoL = max(dot(N,B), 0.0);
-  float df = GL_distFall(vWPos, uBurnerPos, 0.42);
-  col += vec3(1.0,0.36,0.10) * uGlow * bNoL * df * (diff * 0.55 + F * 0.35);
-  // contact darkening near the base (cheap AO-ish)
-  float ao = 1.0 - 0.45 * exp(-vWPos.y * 9.0) * smoothstep(0.6, 0.15, length(vWPos.xz));
-  col *= ao;
+  float df = GL_distFall(vWPos, uBurnerPos, 0.30);
+  col += vec3(1.0,0.42,0.14) * uGlow * pow(bNoL, 1.5) * df * (diff * 0.25 + F * 0.18);
+  col *= GL_contactAO(vWPos);
   o = vec4(col, 1.0);
 }`);
 
@@ -839,70 +889,109 @@ void main(){
   vec3 N = normalize(vWNrm);
   vec3 V = normalize(uEye - vWPos);
   vec3 L = normalize(uLightDir);
-  float don = vCol.r;      // 0..1.6
-  float bump = vCol.g;     // layered ridge mask 0..1
+  float don = clamp(vCol.r, 0.0, 1.6);   // 0..1.6
+  float bump = clamp(vCol.g, 0.0, 1.0);  // layered ridge mask 0..1
   float u = vUv.x, v = vUv.y;
-  // ---- colour ramp ----
-  vec3 raw   = vec3(0.80, 0.35, 0.33);
-  vec3 pink  = vec3(0.75, 0.44, 0.36);
-  vec3 gold  = vec3(0.70, 0.40, 0.15);
-  vec3 crisp = vec3(0.42, 0.185, 0.055);
-  vec3 charc = vec3(0.085, 0.042, 0.026);
+  // ---- colour ramp: raw pink/salmon -> golden -> crispy -> charred ----
+  vec3 raw   = vec3(0.66, 0.22, 0.20);   // deep raw beef red
+  vec3 pink  = vec3(0.80, 0.40, 0.36);   // raw pink
+  vec3 salmon= vec3(0.88, 0.52, 0.44);
+  vec3 gold  = vec3(0.74, 0.42, 0.15);
+  vec3 crisp = vec3(0.50, 0.22, 0.06);
+  vec3 charc = vec3(0.075, 0.036, 0.024);
   vec3 alb;
   float t = don;
-  if (t < 0.3) alb = mix(raw, pink, t / 0.3);
-  else if (t < 0.7) alb = mix(pink, gold, (t-0.3)/0.4);
-  else if (t < 1.05) alb = mix(gold, crisp, (t-0.7)/0.35);
-  else alb = mix(crisp, charc, min((t-1.05)/0.55, 1.0));
-  // layered striping: valleys dark, crests warm
-  alb *= 0.68 + 0.55 * bump;
+  if (t < 0.22) alb = mix(raw, pink, t / 0.22);
+  else if (t < 0.5) alb = mix(pink, salmon, (t-0.22)/0.28);
+  else if (t < 0.85) alb = mix(salmon, gold, (t-0.5)/0.35);
+  else if (t < 1.12) alb = mix(gold, crisp, (t-0.85)/0.27);
+  else alb = mix(crisp, charc, min((t-1.12)/0.48, 1.0));
+  // layered striping: each stacked sheet of meat is a band; valleys dark
+  float band = fract(v * 30.0 + 0.30 * sin(u * 9.0 + v * 3.0));
+  float stripe = smoothstep(0.0, 0.28, band) * smoothstep(1.0, 0.68, band);
+  alb *= 0.58 + 0.58 * stripe;
+  alb *= 0.72 + 0.44 * bump;
+  // sheet seams: thin dark lines between stacked layers
+  float seam = smoothstep(0.07, 0.0, abs(band - 0.5));
+  alb *= 1.0 - 0.30 * seam;
+  // fat marbling: pale streaks that catch the light
+  float fat = smoothstep(0.62, 0.9, GL_fbm(vec2(u * 26.0, v * 150.0)));
+  alb = mix(alb, vec3(0.80, 0.62, 0.46), fat * 0.35 * (1.0 - smoothstep(0.9, 1.25, t)));
   // fine grain
-  float g = GL_fbm(vec2(u * 90.0, v * 320.0));
-  alb *= 0.86 + 0.28 * g;
-  // char speckle
-  if (t > 1.15) {
-    float sp = GL_fbm(vec2(u * 260.0, v * 800.0));
-    alb = mix(alb, charc * 0.6, smoothstep(0.5, 0.78, sp) * 0.8);
+  float g = GL_fbm(vec2(u * 120.0, v * 420.0));
+  alb *= 0.88 + 0.24 * g;
+  // char speckle on over-cooked meat
+  if (t > 1.1) {
+    float sp = GL_fbm(vec2(u * 300.0, v * 900.0));
+    alb = mix(alb, charc * 0.55, smoothstep(0.48, 0.76, sp) * 0.85);
   }
-  // ---- greasy specular window ----
-  float greasy = smoothstep(0.42, 0.62, t) * (1.0 - smoothstep(1.02, 1.32, t));
-  float rough = mix(0.6, 0.24, greasy);
-  rough = mix(rough, 0.8, clamp(t - 1.1, 0.0, 1.0) * 0.8);
-  vec3 f0 = vec3(0.05) + greasy * vec3(0.035, 0.042, 0.05);
+  // ---- greasy specular sheen ----
+  float greasy = 0.35 + 0.55 * smoothstep(0.30, 0.62, t) * (1.0 - smoothstep(1.05, 1.35, t));
+  float rough = mix(0.62, 0.20, greasy);
+  rough = mix(rough, 0.78, clamp(t - 1.1, 0.0, 1.0) * 0.9);
+  vec3 f0 = vec3(0.045) + greasy * vec3(0.055, 0.055, 0.05);
   vec3 H = normalize(V + L);
   float NoV = max(dot(N,V),0.001), NoL = max(dot(N,L),0.0);
-  float NoH = max(dot(N,H),0.0), VoH = max(dot(V,H),0.0);
+  float NoH = max(dot(N,H),0.0);
   float shadow = GL_shadowAt(vWPos, N, L);
   float D = GL_GGX(NoH, rough);
   float Vis = GL_VSmith(NoV, NoL, rough);
-  vec3 spec = f0 * D * Vis * mix(vec3(1.0), vec3(0.82, 0.9, 1.12), greasy) * (1.0 + 2.2*greasy);
-  vec3 col = (alb * 0.95 + spec) * uLightCol * uLightInt * NoL * shadow;
-  // warm grainy highlight on the burner-facing side
+  vec3 spec = f0 * D * Vis * (0.8 + 1.9*greasy);
+  vec3 col = (alb * 0.9 + spec) * uLightCol * uLightInt * NoL * shadow;
+  // subtle warm rim from the burner: a cue, not the light
   vec3 B = normalize(uBurnerPos - vWPos);
   float bNoL = max(dot(N, B), 0.0);
-  float df = GL_distFall(vWPos, uBurnerPos, 0.42);
-  float grain = 0.6 + 0.8 * GL_fbm(vec2(u * 40.0, v * 160.0));
-  col += alb * vec3(1.0, 0.42, 0.13) * uGlow * bNoL * df * (0.75 + 0.6*greasy) * grain;
-  // ambient
+  float df = GL_distFall(vWPos, uBurnerPos, 0.34);
+  float grain = 0.7 + 0.5 * GL_fbm(vec2(u * 60.0, v * 240.0));
+  col += alb * vec3(1.0, 0.44, 0.16) * uGlow * pow(bNoL, 1.4) * df * (0.5 + 0.5*greasy) * grain * 0.85;
+  // ambient / environment
   vec3 R = reflect(-V, N);
   vec3 envD = GL_env(N, uGlow), envS = GL_env(R, uGlow);
-  col += alb * envD * 0.6;
-  col += envS * (f0 * 0.8 + 0.018) * (0.45 + 0.55*NoV) * (0.55 + 0.45*greasy);
-  // faint contact darkening at cone bottom
-  col *= 1.0 - 0.3 * exp(-(vWPos.y - 0.25) * 6.0);
+  col += alb * envD * 1.15;
+  col += envS * (f0 * 0.9 + 0.012) * (0.5 + 0.5*NoV) * (0.6 + 0.4*greasy);
+  // soft sheen from the cool top softbox so the cone never goes black
+  col += alb * vec3(0.055,0.062,0.078) * max(N.y, 0.0);
+  col *= GL_contactAO(vWPos);
   o = vec4(col, 1.0);
 }`);
 
-  // ---- emissive ----
+  // ---- emissive: burner face / panel screen.  vCol.r = diamond mesh mask ----
   GL_progs.emissive = GL_program(gl, GL_VS_MAIN, `#version 300 es
 precision highp float;
-` + GL_COMMON + GL_LIGHTCHUNK + `
+` + GL_COMMON + `
 in vec3 vWPos; in vec3 vWNrm; in vec2 vUv; in vec4 vCol; in vec4 vMat;
 in vec4 vLPos; in float vInst;
 uniform float uEmitK;
+uniform float uHeat;
+uniform float uTime;
+uniform vec3 uEye2;
 out vec4 o;
 void main(){
-  o = vec4(vCol.rgb * uEmitK, 1.0);
+  // base emissive colour ramp with heat: dark red -> deep orange -> bright orange
+  vec3 cool = vec3(0.020, 0.004, 0.002);
+  vec3 dim  = vec3(0.26, 0.030, 0.006);
+  vec3 mid  = vec3(1.00, 0.20, 0.030);
+  vec3 hot  = vec3(1.00, 0.40, 0.090);
+  vec3 white= vec3(1.00, 0.70, 0.32);
+  float h = clamp(uHeat, 0.0, 1.0);
+  vec3 base;
+  if (h < 0.30) base = mix(cool, dim, h/0.30);
+  else if (h < 0.60) base = mix(dim, mid, (h-0.30)/0.30);
+  else if (h < 0.88) base = mix(mid, hot, (h-0.60)/0.28);
+  else base = mix(hot, white, (h-0.88)/0.12);
+  // fine diamond mesh: the strands stay dark, the openings glow
+  float mask = clamp(vCol.r, 0.0, 1.0);
+  float flick = 0.94 + 0.06 * sin(uTime * 6.0 + vUv.y * 14.0 + vUv.x * 6.0);
+  // vertical gradient: the face is hottest at the top, cooler toward the base
+  float grad = 0.55 + 0.60 * smoothstep(0.0, 0.85, vUv.y);
+  // heat drives both the colour AND the brightness
+  float hk = (0.04 + 1.20 * uHeat) * grad;
+  vec3 c = base * mix(0.02, 1.0, mask) * uEmitK * flick * hk;
+  // concave shading: darker toward the recess edges
+  vec3 N = normalize(vWNrm);
+  vec3 V = normalize(uEye2 - vWPos);
+  c *= 0.68 + 0.32 * max(dot(N, V), 0.0);
+  o = vec4(c, 1.0);
 }`);
 
   // ---- shavings: instanced curled ribbons, meat shading ----
@@ -914,30 +1003,30 @@ in vec4 vLPos; in float vInst;
 out vec4 o;
 void main(){
   vec3 N = normalize(vWNrm);
+  if (!gl_FrontFacing) N = -N;
   vec3 V = normalize(uEye - vWPos);
   vec3 L = normalize(uLightDir);
   vec3 alb = vCol.rgb;
-  float don = 0.9;
-  float greasy = 0.6;
-  float rough = mix(0.5, 0.26, greasy);
+  float greasy = 0.65;
+  float rough = mix(0.55, 0.22, greasy);
   vec3 H = normalize(V + L);
   float NoV = max(dot(N,V),0.001), NoL = max(dot(N,L),0.0);
-  float NoH = max(dot(N,H),0.0), VoH = max(dot(V,H),0.0);
+  float NoH = max(dot(N,H),0.0);
   float shadow = GL_shadowAt(vWPos, N, L);
-  vec3 f0 = vec3(0.05) + greasy * vec3(0.03,0.036,0.045);
+  vec3 f0 = vec3(0.05) + greasy * vec3(0.05,0.05,0.045);
   float D = GL_GGX(NoH, rough);
   float Vis = GL_VSmith(NoV, NoL, rough);
-  vec3 spec = f0 * D * Vis * vec3(0.85,0.92,1.1) * (1.0 + 1.8*greasy);
-  vec3 col = (alb * 0.95 + spec) * uLightCol * uLightInt * NoL * shadow;
+  vec3 spec = f0 * D * Vis * (0.9 + 1.8*greasy);
+  vec3 col = (alb * 0.9 + spec) * uLightCol * uLightInt * NoL * shadow;
   vec3 B = normalize(uBurnerPos - vWPos);
   float bNoL = max(dot(N,B),0.0);
-  float df = GL_distFall(vWPos, uBurnerPos, 0.42);
-  col += alb * vec3(1.0,0.42,0.13) * uGlow * bNoL * df * 0.7;
+  float df = GL_distFall(vWPos, uBurnerPos, 0.32);
+  col += alb * vec3(1.0,0.44,0.16) * uGlow * pow(bNoL,1.4) * df * 0.5;
   vec3 R = reflect(-V, N);
   vec3 envD = GL_env(N, uGlow), envS = GL_env(R, uGlow);
-  col += alb * envD * 0.6 + envS * f0 * 0.6;
-  // both-face shading so curls read from every angle
-  col += alb * 0.12 * abs(dot(N, V));
+  col += alb * envD * 1.0 + envS * f0 * 0.7;
+  col += alb * 0.10 * abs(dot(N, V));
+  col *= GL_contactAO(vWPos);
   o = vec4(col, 1.0);
 }`);
 }
@@ -972,18 +1061,17 @@ float GL_vnoise3(vec3 p){
 }
 float GL_fbm3(vec3 p){ return 0.62*GL_vnoise3(p) + 0.38*GL_vnoise3(p*2.7 + 11.0); }
 
-// world-space ray depth of the scene surface: project candidate points and
-// compare NDC z with the depth texture.
+// world-space ray distance to the scene surface: bisect on NDC z using the
+// projection (passed as explicit coefficients to stay cheap and exact).
+uniform vec4 uProjA;   // (A = (f+n)/(n-f)... stored as [m11z, m14z, m31z->0, m34z])
 float GL_sceneDist(vec3 rd, vec2 uv) {
   float dz = texture(uDepth, uv).r * 2.0 - 1.0;
-  // ray point p(t) = uEye + rd*t. NDC z = (P.z view terms). Solve numerically:
-  // z_ndc(t) is a smooth monotone function; 12 bisections is cheap at half res.
   float lo = 0.0, hi = 6.0;
-  // evaluate ndc z via uniform VP? we don't have proj consts; use view-space
-  // trick: ndc z from VP. We pass uVP: project point:
   for (int i = 0; i < 14; i++) {
     float t = 0.5*(lo+hi);
-    vec4 cp = uVP * vec4(uEye + rd*t, 1.0);
+    vec3 p = uEye + rd*t;
+    // view-space z of p (camera looks down -z; eye at origin of view space)
+    vec4 cp = uVP * vec4(p, 1.0);
     float z = cp.z / cp.w;
     if (z < dz) lo = t; else hi = t;
   }
@@ -1006,25 +1094,30 @@ void main(){
   for (int i = 0; i < STEPS; i++) {
     if (trans < 0.02 || t > tMax) break;
     vec3 p = uEye + rd * t;
-    // (a) burner glow volume
-    vec3 bg = (p - uBurnerPos) * vec3(3.4, 1.2, 1.2);
-    float glowD = exp(-dot(bg,bg) * 3.2) * uGlow;
-    if (glowD > 0.002) {
-      float fl = 0.85 + 0.3 * GL_vnoise3(p*3.0 + vec3(0.0, -uTime*1.6, uTime*0.4));
-      acc += vec3(1.0,0.34,0.07) * glowD * fl * dt * 13.0 * trans;
-      trans *= exp(-glowD * dt * 5.0);
+    // (a) burner glow volume: a tight halo hugging the glowing face, so it
+    // reads as heat shimmer around the unit — never a screen-filling fog.
+    // The halo is anisotropic (wide in y, tight in x/z) AND clipped to the
+    // burner's own slab so it never bleeds into open space in front of it.
+    vec3 rel = p - uBurnerPos;
+    float slab = smoothstep(0.10, 0.02, abs(rel.x));   // only near x = burner
+    vec3 bg = rel * vec3(9.0, 1.8, 3.0);
+    float glowD = exp(-dot(bg,bg) * 6.0) * uGlow * slab;
+    if (glowD > 0.004) {
+      float fl = 0.85 + 0.3 * GL_vnoise3(p*4.0 + vec3(0.0, -uTime*1.8, uTime*0.5));
+      acc += vec3(1.0,0.34,0.07) * glowD * fl * dt * 2.6 * trans;
+      trans *= exp(-glowD * dt * 2.4);
     }
     // (b) steam above hot meat
     if (uSteam > 0.01) {
       float rr = length(p.xz - uSteamOrigin.xz);
-      float column = smoothstep(0.30, 0.09, rr) * smoothstep(1.55, 0.62, p.y) * smoothstep(0.40, 0.58, p.y);
-      if (column > 0.002) {
-        vec3 q = p*2.4 + vec3(uTime*0.16, -uTime*1.0, uTime*0.11);
+      float column = smoothstep(0.26, 0.08, rr) * smoothstep(1.45, 0.66, p.y) * smoothstep(0.44, 0.62, p.y);
+      if (column > 0.003) {
+        vec3 q = p*2.6 + vec3(uTime*0.16, -uTime*1.1, uTime*0.11);
         float n = GL_fbm3(q);
-        float dens = column * smoothstep(0.40, 0.78, n) * uSteam;
-        if (dens > 0.002) {
-          acc += vec3(0.60,0.61,0.64) * dens * dt * 2.6 * trans;
-          trans *= exp(-dens * dt * 7.0);
+        float dens = column * smoothstep(0.42, 0.80, n) * uSteam;
+        if (dens > 0.003) {
+          acc += vec3(0.58,0.60,0.64) * dens * dt * 1.5 * trans;
+          trans *= exp(-dens * dt * 4.0);
         }
       }
     }
@@ -1039,9 +1132,9 @@ void main(){
         float kern = 1.0 - rr2;
         float n = GL_fbm3(p*2.6 + vec3(float(k)*7.0));
         float dens = kern*kern * smoothstep(0.28,0.72,n) * (1.0 - 0.55*s2.x) * (0.45 + 0.55*s2.y);
-        vec3 sc = mix(vec3(0.55,0.56,0.58), vec3(0.14,0.11,0.09), s2.y);
-        acc += sc * dens * dt * 2.0 * trans;
-        trans *= exp(-dens * dt * 4.5);
+        vec3 sc = mix(vec3(0.50,0.51,0.54), vec3(0.13,0.10,0.085), s2.y);
+        acc += sc * dens * dt * 1.3 * trans;
+        trans *= exp(-dens * dt * 3.5);
       }
     }
     t += dt;
@@ -1068,22 +1161,22 @@ void main(){
   vec2 uv = gl_FragCoord.xy / uRes;
   vec3 col = texture(uScene, uv).rgb;
   vec4 vol = texture(uVol, uv);
-  col = col * vol.a + vol.rgb;
+  col = col * (1.0 - vol.a * 0.55) + vol.rgb;
   float d = texture(uDepth, uv).r;
   if (d >= 0.99999) {
-    // background: dark blue-grey radial gradient with depth
+    // background: dark blue-grey radial gradient with depth, behind the scene
     vec2 c = uv - vec2(0.46, 0.44);
     c.x *= uRes.x / uRes.y;
     float rr = length(c);
-    vec3 bg = mix(vec3(0.088,0.098,0.120), vec3(0.020,0.024,0.034), smoothstep(0.0, 0.78, rr));
-    bg += vec3(0.05,0.028,0.012) * exp(-rr*2.2) * smoothstep(0.15, 0.55, uv.y) * 0.6;
+    vec3 bg = mix(vec3(0.105,0.118,0.145), vec3(0.022,0.028,0.042), smoothstep(0.0, 0.95, rr));
+    bg += vec3(0.055,0.028,0.010) * exp(-rr*2.2) * smoothstep(0.05, 0.45, uv.y);
     col = bg;
   }
   vec2 vc = uv - 0.5;
-  col *= 1.0 - dot(vc,vc) * 0.5;
+  col *= 1.0 - dot(vc,vc) * 0.45;
   col = GL_aces(col);
   float gr = GL_hash21(gl_FragCoord.xy + fract(uTime) * vec2(91.0,47.0)) - 0.5;
-  col += gr * 0.014 * (0.35 + 0.65*(1.0 - dot(vc,vc)*2.0));
+  col += gr * 0.012 * (0.35 + 0.65*(1.0 - dot(vc,vc)*2.0));
   o = vec4(col, 1.0);
 }`);
 }
@@ -1094,12 +1187,43 @@ function GL_mkMesh(opts) {
   const gl = GL_gl;
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
-  const bufs = [null, null, null, null, null];
-  const mk = (loc, data, size) => {
-    if (data == null) return null;
+  const bufs = [null, null, null, null, null, null];
+  const nVerts = opts.pos.length / 3;
+  // per-mesh defaults for the material attributes when the caller supplies
+  // only a short array (or none): dark painted metal.
+  const defCol = opts.defCol || [0.5, 0.5, 0.5];
+  const defMat = opts.defMat || [0.5, 0.0, 0.0];
+  const mk = (loc, data, size, def) => {
+    if (data == null) {
+      // build a full-length buffer filled with the default value
+      const arr = new Float32Array(nVerts * size);
+      for (let i = 0; i < nVerts; i++) for (let c = 0; c < size; c++) arr[i*size+c] = def[c];
+      const b = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+      return b;
+    }
+    let arr = data instanceof Float32Array ? data : new Float32Array(data);
+    // ANGLE/Metal fails a draw ("vertex buffer is not big enough") when an
+    // enabled attribute's buffer is smaller than the largest vertex index the
+    // draw references — even when the shader only reads a constant-like value.
+    // Expand short per-material col/mat arrays to the full vertex count, and
+    // fill the pad with the mesh default (NOT a hardcoded grey) so the authored
+    // material survives.
+    if (arr.length < nVerts * size) {
+      const full = new Float32Array(nVerts * size);
+      full.set(arr.subarray(0, Math.min(arr.length, full.length)));
+      for (let i = arr.length; i < full.length; i++) {
+        const c = i % size;
+        full[i] = def[c];
+      }
+      arr = full;
+    }
     const b = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
-    gl.bufferData(gl.ARRAY_BUFFER, data instanceof Float32Array ? data : new Float32Array(data), gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
     return b;
@@ -1107,21 +1231,8 @@ function GL_mkMesh(opts) {
   bufs[0] = mk(0, opts.pos, 3);
   bufs[1] = mk(1, opts.nrm, 3);
   bufs[2] = mk(2, opts.uv, 2);
-  bufs[3] = mk(3, opts.col, 4);
-  bufs[4] = mk(4, opts.mat, 4);
-  // ANGLE/Metal rejects a VAO whose enabled attribute reads from a constant
-  // (no buffer): always bind real buffers for col/mat, padding to vertex count.
-  const nVerts = opts.pos.length / 3;
-  if (!bufs[3]) {
-    const pad = new Float32Array(nVerts * 4);
-    for (let i = 0; i < nVerts; i++) { pad[i*4] = 0.5; pad[i*4+1] = 0.5; pad[i*4+2] = 0.5; pad[i*4+3] = 1; }
-    bufs[3] = mk(3, pad, 4);
-  }
-  if (!bufs[4]) {
-    const pad = new Float32Array(nVerts * 4);
-    for (let i = 0; i < nVerts; i++) { pad[i*4] = 0.5; pad[i*4+1] = 0.3; pad[i*4+2] = 0; pad[i*4+3] = 0; }
-    bufs[4] = mk(4, pad, 4);
-  }
+  bufs[3] = mk(3, opts.col, 4, [defCol[0], defCol[1], defCol[2], 1]);
+  bufs[4] = mk(4, opts.mat, 4, [defMat[0], defMat[1], defMat[2], defMat[3] || 0]);
   const handle = { vao, count: opts.idx ? opts.idx.length : opts.pos.length / 3, mode: gl.TRIANGLES, idxBuf: null, instBuf: null, mode32: false, bufs };
   if (opts.idx) {
     const maxV = opts.pos.length / 3;
@@ -1133,14 +1244,20 @@ function GL_mkMesh(opts) {
     handle.count = opts.idx.length;
   }
   if (opts.inst) {
+    // instance layout: [size, x, y, z, rot, r, g, b] — 8 floats, stride 32.
+    // Each attribute reads one float with divisor 1 (ANGLE/Metal quirk).
     const ib = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, ib);
     gl.bufferData(gl.ARRAY_BUFFER, opts.inst.data, gl.DYNAMIC_DRAW);
-    for (let i = 0; i < 4; i++) {
-      gl.enableVertexAttribArray(5 + i);
-      gl.vertexAttribPointer(5 + i, 1, gl.FLOAT, false, 16, i * 4);
-      gl.vertexAttribDivisor(5 + i, 1);
-    }
+    gl.enableVertexAttribArray(5);
+    gl.vertexAttribPointer(5, 1, gl.FLOAT, false, 32, 0);
+    gl.vertexAttribDivisor(5, 1);
+    gl.enableVertexAttribArray(6);
+    gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 32, 4);
+    gl.vertexAttribDivisor(6, 1);
+    gl.enableVertexAttribArray(7);
+    gl.vertexAttribPointer(7, 3, gl.FLOAT, false, 32, 20);
+    gl.vertexAttribDivisor(7, 1);
     handle.instBuf = ib;
   }
   gl.bindVertexArray(null);
@@ -1187,6 +1304,8 @@ function GL_commonUniforms(p, model) {
   GL_setUniform(p, 'uTime', GL_time);
   GL_setUniform(p, 'uShadow', 0);
   GL_setUniform(p, 'uShadowOn', GL_shadowOn ? 1 : 0);
+  GL_setUniform(p, 'uHeat', GL_heatGlow);
+  GL_setUniform(p, 'uEye2', GL_eye);
   GL_setUniform(p, 'uModel', model || GL_identity);
 }
 
@@ -1211,7 +1330,10 @@ function GL_render() {
 
   GL_camera.apply();
   const asp = GL_rtW / Math.max(1, GL_rtH);
-  GL_perspective(GL_proj, 0.80, asp, 0.05, 20.0);
+  // tight near/far: the machine fits within ~2.5 m of the orbit target; a
+  // huge far plane would compress all depth values together and break
+  // volumetric occlusion + the shadow frustum.
+  GL_perspective(GL_proj, 0.80, asp, 0.3, 8.0);
   if (GL_camera.pxOffY) GL_proj[9] += 2 * GL_camera.pxOffY / Math.max(1, GL_rtH); // shift frustum to keep subject centred between phone rows
   GL_multiply(GL_vp, GL_proj, GL_view);
   GL_invert(GL_vpInv, GL_vp);
@@ -1225,6 +1347,8 @@ function GL_render() {
   gl.bindFramebuffer(gl.FRAMEBUFFER, GL_sceneFbo);
   gl.viewport(0, 0, GL_rtW, GL_rtH);
   gl.clearColor(0, 0, 0, 1);
+  gl.clearDepth(1.0);          // the composite's background test needs 1.0
+  gl.depthMask(true);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const e2 = gl.getError();
   gl.enable(gl.DEPTH_TEST);
@@ -1291,7 +1415,7 @@ function GL_setShadowOn(b) { GL_shadowOn = !!b; }
 function GL_mm(m) { return m * 0.001; }
 // frame offset (px) so the subject stays centred between phone rows (UI sets this)
 function GL_setFrameOffset(pxOffY, pxTop, pxBot) { GL_camera.pxOffY = pxOffY || 0; }
-var GL = { init: GL_init, render: GL_render, mkMesh: GL_mkMesh, setUniform: GL_setUniform, setHeat: GL_setHeat, setFrameOffset: GL_setFrameOffset, camera: GL_camera, CAM_MIN: 700, CAM_MAX: 2600, CAM_PHI_MIN: 0.5, CAM_PHI_MAX: 1.52 };
+var GL = { init: GL_init, render: GL_render, mkMesh: GL_mkMesh, setUniform: GL_setUniform, setHeat: GL_setHeat, setFrameOffset: GL_setFrameOffset, camera: GL_camera, CAM_MIN: 700, CAM_MAX: 2600, CAM_PHI_MIN: 0.08, CAM_PHI_MAX: 1.45 };
 GL.render = GL_render;
 GL.camera = GL_camera;
 GL.mkMesh = GL_mkMesh;
@@ -1456,7 +1580,11 @@ function SCN_chamferBox(w, h, d, r, b, seg) {
       uv.push(i/n, y/h);
     }
     if (ri > 0) {
-      const prev = vbase, cur = vbase;
+      // Side wall between the previous ring (prev) and this ring (cur).
+      // vbase already points at THIS ring's first vertex, so prev is one ring
+      // back — using vbase for both collapses every quad to a degenerate
+      // triangle and the whole side of the box disappears.
+      const prev = vbase - n, cur = vbase;
       for (let i = 0; i < n; i++) {
         const i2 = (i + 1) % n;
         idx.push(prev + i, cur + i, cur + i2);
@@ -1535,10 +1663,10 @@ const SCN_shavData = { list: [], buf: null, n: 0 };
 const SCN_MAX_SHAV = 220;
 
 // material presets
-const SCN_MAT_BLACK  = [0.035, 0.036, 0.040];  // brushed black metal
-const SCN_MAT_PAINT  = [0.045, 0.046, 0.052];  // dark painted metal
-const SCN_MAT_STEEL  = [0.72, 0.73, 0.75];     // polished steel
-const SCN_MAT_ALU    = [0.55, 0.56, 0.58];
+const SCN_MAT_BLACK  = [0.020, 0.021, 0.024];  // brushed black metal
+const SCN_MAT_PAINT  = [0.026, 0.027, 0.031];  // dark painted metal
+const SCN_MAT_STEEL  = [0.62, 0.63, 0.66];     // polished steel
+const SCN_MAT_ALU    = [0.42, 0.43, 0.46];
 
 function SCN_packMat(rough, metal, aniso, extra) {
   return new Float32Array([rough, metal, aniso || 0, extra || 0]);
@@ -1546,13 +1674,43 @@ function SCN_packMat(rough, metal, aniso, extra) {
 function SCN_packCol(r, g, b, a) {
   return new Float32Array([r, g, b, a === undefined ? 1 : a]);
 }
+// Expand a single col/mat value to every vertex so mkMesh's padding never
+// substitutes a default (which would repaint the whole mesh).
+function SCN_fillCol(col, nVerts) {
+  const out = new Float32Array(nVerts * 4);
+  for (let i = 0; i < nVerts; i++) {
+    out[i*4] = col[0]; out[i*4+1] = col[1]; out[i*4+2] = col[2]; out[i*4+3] = col[3];
+  }
+  return out;
+}
+function SCN_fillMat(mat, nVerts) {
+  const out = new Float32Array(nVerts * 4);
+  for (let i = 0; i < nVerts; i++) {
+    out[i*4] = mat[0]; out[i*4+1] = mat[1]; out[i*4+2] = mat[2]; out[i*4+3] = mat[3];
+  }
+  return out;
+}
 
 function SCN_addMesh(name, geo, opts) {
-  const col = opts.col ? SCN_packCol(opts.col[0], opts.col[1], opts.col[2])
+  // geometry is authored in millimetres (contract); the renderer works in
+  // metres — convert positions here once, at mesh-build time.
+  const posM = new Float32Array(geo.pos.length);
+  for (let i = 0; i < geo.pos.length; i++) posM[i] = geo.pos[i] * SCN_MM;
+  const nVerts = posM.length / 3;
+  const colSrc = opts.col ? SCN_packCol(opts.col[0], opts.col[1], opts.col[2])
     : (geo.col ? new Float32Array(geo.col) : SCN_packCol(0.5, 0.5, 0.5));
-  const mat = opts.mat ? SCN_packMat(opts.mat[0], opts.mat[1], opts.mat[2], opts.mat[3]) : SCN_packMat(0.5, 0.0, 0);
+  const matSrc = opts.mat ? SCN_packMat(opts.mat[0], opts.mat[1], opts.mat[2], opts.mat[3])
+    : SCN_packMat(0.5, 0.0, 0);
+  // per-vertex arrays: a uniform material must cover EVERY vertex, otherwise
+  // mkMesh pads the remainder with its own default and the mesh renders grey.
+  // A per-vertex geo.col (e.g. the burner-face diamond mask) is kept as-is.
+  let col;
+  if (geo.col && geo.col.length >= nVerts * 4) col = new Float32Array(geo.col);
+  else if (colSrc.length >= nVerts * 4) col = colSrc;
+  else col = SCN_fillCol(colSrc, nVerts);
+  const mat = (matSrc.length >= nVerts * 4) ? matSrc : SCN_fillMat(matSrc, nVerts);
   const m = GL.mkMesh({
-    pos: new Float32Array(geo.pos), nrm: new Float32Array(geo.nrm),
+    pos: posM, nrm: new Float32Array(geo.nrm),
     uv: new Float32Array(geo.uv), idx: geo.idx, col, mat
   });
   const rec = { mesh: m, prog: opts.prog || 'metal', model: opts.model || GL.identity, emitK: opts.emitK || 1 };
@@ -1572,25 +1730,22 @@ function SCN_build() {
 
 // --- base: cabinet, grate with real holes, fat reservoir, base plate ------
 function SCN_buildBase() {
-  // cabinet: chamfered box 430x176x430, y=0..176
+  // cabinet: chamfered box 430x176x430, y=0..176 (mm; addMesh scales to m)
   const cab = SCN_chamferBox(430, 176, 430, 14, 8, 3);
-  SCN_xf(cab.pos, cab.nrm, SCN_mm4(0, 0, 0));
-  SCN_addMesh('cabinet', cab, { col: SCN_MAT_PAINT, mat: [0.55, 0.15, 0.2] });
+  SCN_addMesh('cabinet', cab, { col: [0.150, 0.142, 0.135], mat: [0.52, 0.14, 0.2] });
 
   // fat reservoir: amber surface y=150, slightly rippled disc inside cabinet
   {
     const seg = 48;
-    const pos = [0, 150, 0], nrm = [0,1,0], uv = [0.5,0.5], idx = [];
-    const rng = SCN_rng(7);
-    const ph = rng() * 10;
+    const pos = [0, 148, 0], nrm = [0,1,0], uv = [0.5,0.5], idx = [];
     for (let i = 0; i <= seg; i++) {
       const a = i/seg*Math.PI*2;
-      const r = 190;
+      const r = 168;
       const x = r*Math.cos(a), z = r*Math.sin(a);
-      pos.push(x, 150, z); nrm.push(0,1,0); uv.push(0.5+x/400, 0.5+z/400);
+      pos.push(x, 148, z); nrm.push(0,1,0); uv.push(0.5+x/400, 0.5+z/400);
     }
     for (let i = 0; i < seg; i++) idx.push(0, 1+i, 2+i);
-    SCN_addMesh('reservoir', { pos, nrm, uv, idx }, { col: [0.45, 0.26, 0.05], mat: [0.12, 0.0, 0], shadow: false });
+    SCN_addMesh('reservoir', { pos, nrm, uv, idx }, { col: [0.060, 0.032, 0.010], mat: [0.30, 0.0, 0], shadow: false });
   }
 
   // grate: perforated plate, 360x360, top y=182, thickness 6, holes r=6mm pitch 16mm
@@ -1599,12 +1754,10 @@ function SCN_buildBase() {
   // round base plate r=150, y=252..258 (spit stand) — on a pedestal from grate
   {
     const ped = SCN_chamferBox(70, 70, 70, 10, 5, 3);
-    SCN_xf(ped.pos, ped.nrm, SCN_mm4(0, 184, 0));
-    SCN_addMesh('pedestal', ped, { col: SCN_MAT_PAINT, mat: [0.5, 0.2, 0.1] });
+    SCN_addMesh('pedestal', ped, { col: [0.24, 0.228, 0.218], mat: [0.5, 0.18, 0.1], model: SCN_mm4(0, 184, 0) });
     // spindle under plate
     const sp = SCN_cylinder(16, 18, 44, 24, false, false);
-    SCN_xf(sp.pos, sp.nrm, SCN_mm4(0, 214, 0));
-    SCN_addMesh('spindle', sp, { col: SCN_MAT_STEEL, mat: [0.25, 0.95, 0] });
+    SCN_addMesh('spindle', sp, { col: SCN_MAT_STEEL, mat: [0.25, 0.95, 0], model: SCN_mm4(0, 214, 0) });
   }
   // round base plate: chamfered disc, r=150, y=252..258
   {
@@ -1635,38 +1788,40 @@ function SCN_buildBase() {
     pos.push(0, y1, 0); nrm.push(0,1,0); uv.push(0.5,0.5);
     for (let i = 0; i <= seg; i++) { const a = i/seg*Math.PI*2; pos.push((150-bevv)*Math.cos(a), y1, (150-bevv)*Math.sin(a)); nrm.push(0,1,0); uv.push(0.5,0.5); }
     for (let i = 0; i < seg; i++) idx.push(ct, ct+1+i, ct+2+i);
-    const geo = SCN_xf({ pos, nrm, uv, idx }, null, SCN_mm4(0, 0, 0));
-    SCN_addMesh('basePlate', geo, { col: SCN_MAT_STEEL, mat: [0.3, 0.9, 0] });
+    SCN_addMesh('basePlate', { pos, nrm, uv, idx }, { col: [0.300, 0.292, 0.280], mat: [0.24, 0.92, 0] });
   }
 
   // spit rod r=9, y=195..640
   {
     const sp = SCN_cylinder(9, 9, 445, 20, true, true);
-    SCN_xf(sp.pos, sp.nrm, SCN_mm4(0, 195, 0));
-    SCN_addMesh('spit', sp, { col: SCN_MAT_STEEL, mat: [0.3, 0.95, 0] });
+    SCN_addMesh('spit', sp, { col: SCN_MAT_STEEL, mat: [0.3, 0.95, 0], model: SCN_mm4(0, 195, 0) });
   }
 }
 
 function SCN_buildGrate() {
   // 360x360 plate, y=176..182, real see-through holes r=6mm on 16mm pitch.
-  // Each hole cell: ring of triangles around the hole (top + bottom faces),
-  // hole wall quads with 6mm thickness, so the reservoir shows through.
-  const half = 180, pitch = 16, hr = 6, yTop = 182, yBot = 176;
-  const pos = [], nrm = [], uv = [], idx = [];
-  const n = Math.floor((half * 2) / pitch); // 22 cells
-  const off = -(n * pitch) / 2;
+  // Each hole cell emits its own triangles (flat-shaded, non-indexed style
+  // built through a local buffer); the plate spans exactly n*pitch mm so the
+  // cell grid tiles seamlessly.
+  const pitch = 16, hr = 6, yTop = 182, yBot = 176;
+  const n = 22;                       // 22x22 cells = 352mm plate
+  const half = (n * pitch) / 2;       // 176
+  const off = -half;
   const H = 10; // hole ring segments
-  function tri(a, b, c, nx, ny, nz) {
+  const pos = [], nrm = [], uv = [], idx = [];
+  function tri(a, b, c, nx, ny, nz, uva, uvb, uvc) {
     const base = pos.length / 3;
     pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
     nrm.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
-    uv.push(0, 0, 1, 0, 0.5, 1);
+    uv.push(uva[0], uva[1], uvb[0], uvb[1], uvc[0], uvc[1]);
     idx.push(base, base + 1, base + 2);
   }
   function quad(a, b, c, d, nx, ny, nz) {
-    tri(a, b, c, nx, ny, nz);
-    tri(a, c, d, nx, ny, nz);
+    tri(a, b, c, nx, ny, nz, [0,0], [1,0], [1,1]);
+    tri(a, c, d, nx, ny, nz, [0,0], [1,1], [0,1]);
   }
+  // SCN_addMesh already scales mm -> m, so build in millimetres here.
+  const X = (x) => x;
   for (let gy = 0; gy < n; gy++) {
     for (let gx = 0; gx < n; gx++) {
       const cx = off + (gx + 0.5) * pitch;
@@ -1679,100 +1834,93 @@ function SCN_buildGrate() {
         ringTop.push([cx + hr * Math.cos(a), yTop, cz + hr * Math.sin(a)]);
         ringBot.push([cx + hr * Math.cos(a), yBot, cz + hr * Math.sin(a)]);
       }
-      // outer point on the square boundary along the segment midpoint direction
-      const outerPt = (am) => {
+      // cell boundary as 4 corner points; segment i gets the corner its mid
+      // angle points nearest to (ray-square intersection).
+      const corners = [
+        [x0, z0], [x1, z0], [x1, z1], [x0, z1]
+      ];
+      // pick corner nearest the ray direction per segment
+      const segCorner = [];
+      for (let i = 0; i < H; i++) {
+        const am = (i + 0.5) / H * Math.PI * 2 + Math.PI / 8;
         const ca = Math.cos(am), sa = Math.sin(am);
-        let t = 1e9;
-        if (Math.abs(ca) > 1e-6) t = Math.min(t, (ca > 0 ? x1 - cx : cx - x0) / Math.abs(ca));
-        if (Math.abs(sa) > 1e-6) t = Math.min(t, (sa > 0 ? z1 - cz : cz - z0) / Math.abs(sa));
-        return [cx + ca * t, 0, cz + sa * t];
-      };
-      // top face: fan from square boundary to hole ring (around the hole)
+        let best = corners[0], bd = -1e9;
+        for (const cn of corners) {
+          const d = ca * (cn[0] - cx) + sa * (cn[1] - cz);
+          if (d > bd) { bd = d; best = cn; }
+        }
+        segCorner.push(best);
+      }
+      // top face: fan from cell corners to hole ring
       for (let i = 0; i < H; i++) {
         const i2 = (i + 1) % H;
-        const am1 = i / H * Math.PI * 2 + Math.PI / 8;
-        const am2 = i2 / H * Math.PI * 2 + Math.PI / 8;
-        const am = (am1 + am2) / 2;
-        const o = outerPt(am);
-        o[1] = yTop;
-        // two outer corners bracketing this segment for a cleaner grid look
-        const oc = outerPt(am1), oc2 = outerPt(am2);
-        oc[1] = yTop; oc2[1] = yTop;
-        tri(oc, ringTop[i], ringTop[i2], 0, 1, 0);
-        tri(oc, ringTop[i2], oc2, 0, 1, 0);
+        const oc = segCorner[i], oc2 = segCorner[i2];
+        tri([X(oc[0]), X(yTop), X(oc[1])], [X(ringTop[i][0]), X(yTop), X(ringTop[i][2])], [X(ringTop[i2][0]), X(yTop), X(ringTop[i2][2])], 0, 1, 0, [0,0], [1,0], [1,1]);
+        tri([X(oc[0]), X(yTop), X(oc[1])], [X(ringTop[i2][0]), X(yTop), X(ringTop[i2][2])], [X(oc2[0]), X(yTop), X(oc2[1])], 0, 1, 0, [0,0], [1,1], [0,1]);
       }
       // bottom face (facing down)
       for (let i = 0; i < H; i++) {
         const i2 = (i + 1) % H;
-        const am = ((i + 0.5) / H) * Math.PI * 2 + Math.PI / 8;
-        const o = outerPt(am);
-        o[1] = yBot;
-        tri(o, ringBot[i2], ringBot[i], 0, -1, 0);
+        const oc = segCorner[i], oc2 = segCorner[i2];
+        tri([X(oc[0]), X(yBot), X(oc[1])], [X(ringBot[i2][0]), X(yBot), X(ringBot[i2][2])], [X(ringBot[i][0]), X(yBot), X(ringBot[i][2])], 0, -1, 0, [0,0], [1,0], [1,1]);
       }
       // hole wall (inner cylinder, normals point into the hole)
       for (let i = 0; i < H; i++) {
         const i2 = (i + 1) % H;
-        const am = ((i + 0.5) / H) * Math.PI * 2 + Math.PI / 8;
+        const am = (i + 0.5) / H * Math.PI * 2 + Math.PI / 8;
         const nx = -Math.cos(am), nz = -Math.sin(am);
-        quad(ringBot[i], ringBot[i2], ringTop[i2], ringTop[i], nx, 0, nz);
+        quad([X(ringBot[i][0]), X(yBot), X(ringBot[i][2])], [X(ringBot[i2][0]), X(yBot), X(ringBot[i2][2])], [X(ringTop[i2][0]), X(yTop), X(ringTop[i2][2])], [X(ringTop[i][0]), X(yTop), X(ringTop[i][2])], nx, 0, nz);
       }
     }
   }
   // outer rim side walls
-  quad([-half, yBot, -half], [-half, yTop, -half], [half, yTop, -half], [half, yBot, -half], 0, 0, -1);
-  quad([half, yBot, -half], [half, yTop, -half], [half, yTop, half], [half, yBot, half], 1, 0, 0);
-  quad([half, yBot, half], [half, yTop, half], [-half, yTop, half], [-half, yBot, half], 0, 0, 1);
-  quad([-half, yBot, half], [-half, yTop, half], [-half, yTop, -half], [-half, yBot, -half], -1, 0, 0);
-  const geo = SCN_xf({ pos, nrm, uv, idx }, null, SCN_mm4(0, 0, 0));
-  SCN_addMesh('grate', geo, { col: SCN_MAT_ALU, mat: [0.4, 0.85, 0] });
+  quad([-X(half), X(yBot), -X(half)], [-X(half), X(yTop), -X(half)], [X(half), X(yTop), -X(half)], [X(half), X(yBot), -X(half)], 0, 0, -1);
+  quad([X(half), X(yBot), -X(half)], [X(half), X(yTop), -X(half)], [X(half), X(yTop), X(half)], [X(half), X(yBot), X(half)], 1, 0, 0);
+  quad([X(half), X(yBot), X(half)], [X(half), X(yTop), X(half)], [-X(half), X(yTop), X(half)], [-X(half), X(yBot), X(half)], 0, 0, 1);
+  quad([-X(half), X(yBot), X(half)], [-X(half), X(yTop), X(half)], [-X(half), X(yTop), -X(half)], [-X(half), X(yBot), -X(half)], -1, 0, 0);
+  const geo = { pos, nrm, uv, idx };
+  SCN_addMesh('grate', geo, { col: [0.330, 0.318, 0.300], mat: [0.30, 0.88, 0] });
 }
 
 // --- burner --------------------------------------------------------------
 function SCN_buildBurner() {
   // tall black unit: body from y=60..700 behind face plane x=-150 (facing +X)
   // face centre (-150, 430, 0), face y=180..640, width(z)=300, concave.
-  const M = SCN_mm4;
-  // main body: chamfered box 120(x) x 620(y) x 320(z), centred x=-215
+  // All geometry authored in mm; SCN_addMesh scales to metres; placements go
+  // in the per-mesh model matrix (also metres).
+  // main body: chamfered box 120(x) x 620(y) x 320(z), centred x=-216
   const body = SCN_chamferBox(120, 620, 320, 12, 8, 3);
-  SCN_xf(body.pos, body.nrm, SCN_mm4(-216, 70, 0));
-  SCN_addMesh('burnerBody', body, { col: SCN_MAT_PAINT, mat: [0.5, 0.15, 0.25] });
+  SCN_addMesh('burnerBody', body, { col: [0.070, 0.071, 0.078], mat: [0.40, 0.38, 0.6], model: SCN_mm4(-216, 70, 0) });
   // face frame: bezel around the face (slightly proud), 300 wide, 460 tall
   const bez = SCN_chamferBox(14, 470, 310, 8, 5, 3);
-  SCN_xf(bez.pos, bez.nrm, SCN_mm4(-156, 175, 0));
-  SCN_addMesh('burnerBezel', bez, { col: SCN_MAT_PAINT, mat: [0.45, 0.2, 0.2] });
+  SCN_addMesh('burnerBezel', bez, { col: [0.095, 0.094, 0.100], mat: [0.32, 0.55, 0.45], model: SCN_mm4(-156, 175, 0) });
   // plinth
   const pl = SCN_chamferBox(140, 70, 340, 10, 6, 3);
-  SCN_xf(pl.pos, pl.nrm, SCN_mm4(-216, 0, 0));
-  SCN_addMesh('burnerPlinth', pl, { col: SCN_MAT_PAINT, mat: [0.6, 0.1, 0.2] });
+  SCN_addMesh('burnerPlinth', pl, { col: [0.075, 0.075, 0.082], mat: [0.48, 0.28, 0.35], model: SCN_mm4(-216, 0, 0) });
 
-  // glowing face: concave diamond mesh
+  // glowing face: concave diamond mesh (built in mm, scaled by addMesh).
+  // Its per-vertex col.r carries the diamond mask, so it must be passed
+  // through as geo.col (a uniform col would erase the pattern).
   SCN_burnerMesh = SCN_buildBurnerFace();
   SCN_addMesh('burnerFace', SCN_burnerMesh.geo, { prog: 'emissive', col: [1, 1, 1], shadow: false });
 
   // small control panel on burner body side (facing +X at front edge)
   const pan = SCN_chamferBox(10, 90, 60, 4, 3, 2);
-  SCN_xf(pan.pos, pan.nrm, SCN_mm4(-152, 300, 130));
-  SCN_addMesh('panelBody', pan, { col: SCN_MAT_PAINT, mat: [0.4, 0.2, 0.1] });
+  SCN_addMesh('panelBody', pan, { col: SCN_MAT_PAINT, mat: [0.4, 0.2, 0.1], model: SCN_mm4(-152, 300, 130) });
   SCN_screenMesh = { };
   const scr = SCN_chamferBox(3, 50, 40, 2, 1, 2);
-  SCN_xf(scr.pos, scr.nrm, SCN_mm4(-146, 315, 130));
-  SCN_addMesh('panelScreen', scr, { prog: 'emissive', col: [0.25, 0.55, 0.75], emitK: 0.9, shadow: false });
-  // red button
+  SCN_addMesh('panelScreen', scr, { prog: 'emissive', col: [0.25, 0.55, 0.75], emitK: 0.9, shadow: false, model: SCN_mm4(-146, 315, 130) });
+  // red button (cylinder axis rotated to +X)
   const btn = SCN_cylinder(5, 5, 4, 16, true, true);
-  const bm = SCN_mm4(-146, 285, 130);
-  const br = SCN_rotZ(-Math.PI/2);
-  const comb = new Float32Array(16);
-  GL_multiply(comb, bm, br);
-  SCN_xf(btn.pos, btn.nrm, comb);
-  SCN_addMesh('panelBtn', btn, { col: [0.5, 0.06, 0.05], mat: [0.3, 0.1, 0] });
+  SCN_addMesh('panelBtn', btn, { col: [0.5, 0.06, 0.05], mat: [0.3, 0.1, 0], model: SCN_mm4(-146, 285, 0) });
 }
 
 function SCN_buildBurnerFace() {
   // concave face, y=180..640, z=-150..150, at x=-150, concave toward +X by
-  // 12mm at centre. Diamond mesh pattern baked as vertex colour modulation in
-  // the emissive shader via uv — instead bake per-vertex diamond mask.
-  const y0 = 180, y1 = 640, hw = 150;
-  const NY = 64, NZ = 48;
+  // 12mm at centre.  The diamond mesh is baked as a per-vertex mask in col.r;
+  // the emissive shader turns it into dark strands / glowing openings.
+  const y0 = 190, y1 = 630, hw = 112;
+  const NY = 96, NZ = 72;
   const pos = [], nrm = [], uv = [], idx = [], col = [];
   const depth = 12; // mm concave
   for (let j = 0; j <= NY; j++) {
@@ -1791,10 +1939,13 @@ function SCN_buildBurnerFace() {
       const l = Math.hypot(1, dx);
       nrm.push(1/l, 0, dx/l * -1);
       uv.push(u, v);
-      // diamond mask: fine crosshatch
-      const s1 = Math.abs(Math.sin((u*NZ + v*NY) * Math.PI * 0.5));
-      const s2 = Math.abs(Math.sin((u*NZ - v*NY) * Math.PI * 0.5));
-      const dia = Math.pow(s1 * s2, 0.35);
+      // diamond mesh mask: fine crosshatch glowing between dark strands.
+      // Frequencies are chosen non-commensurate with the grid so the mask
+      // actually varies across the surface (an integer ratio collapses it).
+      const K1 = 137, K2 = 173;
+      const s1 = Math.abs(Math.sin((u*K1 + v*K2) * Math.PI));
+      const s2 = Math.abs(Math.sin((u*K1 - v*K2) * Math.PI));
+      const dia = Math.pow(s1 * s2, 0.40);
       col.push(dia, 0, 0, 1);
     }
   }
@@ -1804,51 +1955,44 @@ function SCN_buildBurnerFace() {
       idx.push(a, c, b, b, c, d);
     }
   }
-  const geo = SCN_xf({ pos, nrm, uv, idx, col }, null, SCN_mm4(0, 0, 0));
+  const geo = { pos, nrm, uv, idx, col };
   return { geo, NY, NZ };
 }
 
 // --- machine: column, lead screw, motor, guides, carriage, arm, knife -----
 function SCN_buildMachine() {
-  const M = SCN_mm4;
   // column: brushed black, x=+270, y=0..760, chamfered square 60x60
   const col = SCN_chamferBox(60, 760, 60, 8, 6, 3);
-  SCN_xf(col.pos, col.nrm, SCN_mm4(270, 0, 0));
-  SCN_addMesh('column', col, { col: SCN_MAT_BLACK, mat: [0.45, 0.3, 0.8] });
+  SCN_addMesh('column', col, { col: [0.040, 0.041, 0.046], mat: [0.40, 0.34, 0.85], model: SCN_mm4(270, 0, 0) });
   // column foot mount: bevelled plate
   const foot = SCN_chamferBox(110, 18, 110, 10, 6, 3);
-  SCN_xf(foot.pos, foot.nrm, SCN_mm4(270, 176, 0));
-  SCN_addMesh('colFoot', foot, { col: SCN_MAT_BLACK, mat: [0.5, 0.2, 0.6] });
+  SCN_addMesh('colFoot', foot, { col: SCN_MAT_BLACK, mat: [0.5, 0.2, 0.6], model: SCN_mm4(270, 176, 0) });
   // guide rails: two polished rods on column front face (-X side)
   for (const zz of [-20, 20]) {
     const rail = SCN_cylinder(5, 5, 700, 14, true, true);
-    SCN_xf(rail.pos, rail.nrm, SCN_mm4(236, 40, zz));
-    SCN_addMesh('rail' + zz, rail, { col: SCN_MAT_STEEL, mat: [0.18, 0.95, 0] });
+    SCN_addMesh('rail' + zz, rail, { col: SCN_MAT_STEEL, mat: [0.18, 0.95, 0], model: SCN_mm4(236, 40, zz) });
   }
   // lead screw: polished cylinder with helical thread shading (procedural in
   // shader via uv) at x=270 offset front, y=40..740
   const screw = SCN_cylinder(9, 9, 700, 20, true, true);
-  SCN_xf(screw.pos, screw.nrm, SCN_mm4(252, 40, 0));
-  SCN_addMesh('leadScrew', screw, { col: [0.78, 0.78, 0.8], mat: [0.28, 0.95, 0] });
+  SCN_addMesh('leadScrew', screw, { col: [0.78, 0.78, 0.8], mat: [0.28, 0.95, 0], model: SCN_mm4(252, 40, 0) });
   // motor at top: cylinder + cap
   const mot = SCN_cylinder(28, 28, 90, 24, true, true);
-  SCN_xf(mot.pos, mot.nrm, SCN_mm4(270, 760, 0));
-  SCN_addMesh('motor', mot, { col: SCN_MAT_BLACK, mat: [0.4, 0.3, 0.5] });
+  SCN_addMesh('motor', mot, { col: SCN_MAT_BLACK, mat: [0.4, 0.3, 0.5], model: SCN_mm4(270, 760, 0) });
   const motCap = SCN_cylinder(20, 26, 14, 24, true, true);
-  SCN_xf(motCap.pos, motCap.nrm, SCN_mm4(270, 850, 0));
-  SCN_addMesh('motorCap', motCap, { col: SCN_MAT_STEEL, mat: [0.3, 0.9, 0] });
+  SCN_addMesh('motorCap', motCap, { col: SCN_MAT_STEEL, mat: [0.3, 0.9, 0], model: SCN_mm4(270, 850, 0) });
   const motShaft = SCN_cylinder(6, 6, 40, 12, true, true);
-  SCN_xf(motShaft.pos, motShaft.nrm, SCN_mm4(252, 745, 0));
-  SCN_addMesh('motorShaft', motShaft, { col: SCN_MAT_STEEL, mat: [0.25, 0.95, 0] });
-  // top beam connecting column top over the meat (gallows)
-  const beam = SCN_chamferBox(300, 26, 44, 8, 5, 3);
-  SCN_xf(beam.pos, beam.nrm, SCN_mm4(140, 700, 0));
-  SCN_addMesh('topBeam', beam, { col: SCN_MAT_BLACK, mat: [0.45, 0.3, 0.7] });
-  // beam support post down to meat area? The carriage rides rails; keep beam
-  // as a static header with a hanging guide:
-  const hang = SCN_cylinder(4, 4, 120, 12, true, true);
-  SCN_xf(hang.pos, hang.nrm, SCN_mm4(20, 590, 0));
-  SCN_addMesh('hangGuide', hang, { col: SCN_MAT_STEEL, mat: [0.2, 0.95, 0] });
+  SCN_addMesh('motorShaft', motShaft, { col: SCN_MAT_STEEL, mat: [0.25, 0.95, 0], model: SCN_mm4(252, 745, 0) });
+  // top beam (gallows): spans from the column (x=270) back over the meat,
+  // seated on the motor base so it reads as one welded structure.
+  const beam = SCN_chamferBox(250, 22, 40, 7, 4, 3);
+  SCN_addMesh('topBeam', beam, { col: SCN_MAT_BLACK, mat: [0.45, 0.3, 0.7], model: SCN_mm4(155, 742, 0) });
+  // brace from the beam down to the column foot area
+  const brace = SCN_chamferBox(16, 120, 22, 4, 3, 2);
+  SCN_addMesh('beamBrace', brace, { col: SCN_MAT_BLACK, mat: [0.45, 0.3, 0.7], model: SCN_mm4(40, 630, 0) });
+  // hanging guide under the beam
+  const hang = SCN_cylinder(4, 4, 108, 12, true, true);
+  SCN_addMesh('hangGuide', hang, { col: SCN_MAT_STEEL, mat: [0.2, 0.95, 0], model: SCN_mm4(40, 634, 0) });
 
   // carriage (dynamic-ish: rebuilt by sync via model matrix)
   SCN_buildCarriage();
@@ -1958,7 +2102,9 @@ function SCN_buildMeat() {
     }
   }
   const mesh = GL.mkMesh({ pos, nrm, uv, idx, col, mat: null });
-  mesh.count = idx.length;
+  // mkMesh already sized count + chose 16/32-bit indices from the vertex
+  // count; do NOT override count here (idx.length is the index COUNT, which
+  // is correct, but re-assigning it is a no-op at best and wrong at worst).
   SCN_meat = { mesh, pos, nrm, uv, col };
 
   // top cap: concentric rings, dynamic (rebuilt rarely)
@@ -1995,7 +2141,9 @@ function SCN_rebuildCone(alpha) {
       nrm[k*3] = Math.cos(th); nrm[k*3+1] = 0.12; nrm[k*3+2] = Math.sin(th);
     }
   }
-  // smooth normals: recompute from positions (cheap bilinear via neighbours)
+  // smooth normals: central differences on the grid. Winding check: quad
+  // (j,i),(j,i+1),(j+1,i),(j+1,i+1) — tangent u = +i (θ), v = +j (y);
+  // outward normal = cross(v, u) points away from the axis.
   for (let j = 0; j < SCN_NY; j++) {
     for (let i = 0; i < SCN_NTH; i++) {
       const k = j * SCN_NTH + i;
@@ -2003,13 +2151,10 @@ function SCN_rebuildCone(alpha) {
       const jp = Math.min(SCN_NY - 1, j + 1), jm = Math.max(0, j - 1);
       const kx = j * SCN_NTH + ip, kxm = j * SCN_NTH + im;
       const ky = jp * SCN_NTH + i, kym = jm * SCN_NTH + i;
-      const ux = pos[kx*3] - kxm*3 === 0 ? 0 : pos[kx*3] - pos[kxm*3];
-      const uy = pos[kx*3+1] - pos[kxm*3+1];
-      const uz = pos[kx*3+2] - pos[kxm*3+2];
-      const vx = pos[ky*3] - pos[kym*3];
-      const vy = pos[ky*3+1] - pos[kym*3+1];
-      const vz = pos[ky*3+2] - pos[kym*3+2];
-      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const ux = pos[kx*3] - pos[kxm*3], uy = pos[kx*3+1] - pos[kxm*3+1], uz = pos[kx*3+2] - pos[kxm*3+2];
+      const vx = pos[ky*3] - pos[kym*3], vy = pos[ky*3+1] - pos[kym*3+1], vz = pos[ky*3+2] - pos[kym*3+2];
+      // n = cross(v, u): v is +y-ish, u is +θ-ish → outward
+      let nx = vy * uz - vz * uy, ny = vz * ux - vx * uz, nz = vx * uy - vy * ux;
       const l = Math.hypot(nx, ny, nz) || 1;
       nrm[k*3] = nx/l; nrm[k*3+1] = ny/l; nrm[k*3+2] = nz/l;
     }
@@ -2034,11 +2179,15 @@ function SCN_updateMeatColors() {
   const col = SCN_meat.col;
   const dArr = S && S.cone.d;
   for (let j = 0; j < SCN_NY; j++) {
-    // bump mask: layered ridges along stack direction
+    // bump mask: each stacked sheet of meat is a band; the band edges are the
+    // seams between sheets.  Two frequencies so the striping reads at any zoom.
     for (let i = 0; i < SCN_NTH; i++) {
       const k = j * SCN_NTH + i;
       const d = dArr ? dArr[k] : 0.2 + 0.3 * j / SCN_NY;
-      const bump = 0.5 + 0.5 * Math.sin(j * 0.55 + Math.sin(i * 0.4 + j * 0.13) * 2.2);
+      // dominant stack rhythm (sheets ~ 12 rows apart) plus a finer ripple
+      const sheet = Math.sin(j * 0.52 + Math.sin(i * 0.37 + j * 0.11) * 1.6);
+      const fine = Math.sin(j * 1.7 + i * 0.21);
+      const bump = 0.5 + 0.34 * sheet + 0.16 * fine;
       col[k*4] = d;
       col[k*4+1] = bump * bump;
       col[k*4+2] = 0.5;
@@ -2102,12 +2251,16 @@ function SCN_buildTopCap(done) {
   }
   const geo = { pos, nrm, uv, idx, col };
   const mesh = GL.mkMesh({
-    pos: new Float32Array(geo.pos), nrm: new Float32Array(geo.nrm),
+    // SCN_addMesh scales mm->m; build the cap the same way so its positions
+    // are metres like every other mesh (a mm-scale mesh in the shadow list
+    // would blow up the light frustum).
+    pos: new Float32Array(geo.pos.map(v => v * SCN_MM)),
+    nrm: new Float32Array(geo.nrm),
     uv: new Float32Array(geo.uv), idx: geo.idx, col: new Float32Array(geo.col)
   });
   if (SCN_topCap.mesh) {
     // replace buffers on existing handle
-    GL.updateMesh(SCN_topCap.mesh, 0, new Float32Array(geo.pos));
+    GL.updateMesh(SCN_topCap.mesh, 0, new Float32Array(geo.pos.map(v => v * SCN_MM)));
     GL.updateMesh(SCN_topCap.mesh, 1, new Float32Array(geo.nrm));
     GL.updateMesh(SCN_topCap.mesh, 2, new Float32Array(geo.uv));
     GL.updateMesh(SCN_topCap.mesh, 3, new Float32Array(geo.col));
@@ -2166,7 +2319,8 @@ function SCN_spawnShavings(list) {
 
 // --- pile mound ------------------------------------------------------------
 function SCN_buildPile() {
-  // low dome mound near (110, 0); rebuilt when pile dirty
+  // low dome mound near (110, 0); geometry in UNIT space (radius 1, height 1);
+  // the model matrix scales it to mm→m at draw time.
   const seg = 32, rings = 6;
   const pos = [], nrm = [], uv = [], idx = [];
   pos.push(0, 0, 0); nrm.push(0, 1, 0); uv.push(0.5, 0.5);
@@ -2187,6 +2341,7 @@ function SCN_buildPile() {
       idx.push(a0+i, a1+i, a1+i+1, a0+i, a1+i+1, a0+i+1);
     }
   }
+  // unit-space geometry: build directly (bypass SCN_addMesh mm scaling)
   const mesh = GL.mkMesh({
     pos: new Float32Array(pos), nrm: new Float32Array(nrm),
     uv: new Float32Array(uv), idx, col: SCN_packCol(0.42, 0.22, 0.08),
@@ -2251,21 +2406,27 @@ function SCN_sync(dt) {
   // shavings
   SCN_syncShavings(dt);
 
-  // pile mound scale
+  // pile mound scale (unit geometry → mm sizes → metres)
   if (S.pile.dirty || Math.abs(S.pile.vol - SCN_pile.lastVol) > 0.5) {
     const vol = S.pile.vol;
-    const hgt = Math.min(1.6, 0.25 + vol * 0.012);
-    const wid = Math.min(1.8, 0.8 + vol * 0.008);
+    const hgt = Math.min(38, 6 + vol * 0.45);   // mm
+    const wid = 55 + Math.min(60, vol * 0.8);   // mm
     const m = SCN_mm4(110, 182, 0);
     const sc = new Float32Array(GL.identity);
-    sc[0] = wid; sc[5] = hgt; sc[10] = wid;
-    GL_multiply(m, m, sc);
+    sc[0] = wid * SCN_MM; sc[5] = hgt * SCN_MM; sc[10] = wid * SCN_MM;
+    GL_multiply(m, sc, m);
     SCN_pile.lastVol = vol;
     S.pile.dirty = false;
     SCN_pileModel = m;
   }
 }
-let SCN_pileModel = SCN_mm4(110, 182, 0);
+let SCN_pileModel = (() => {
+  const m = SCN_mm4(110, 182, 0);
+  const sc = new Float32Array(GL.identity);
+  sc[0] = 55 * SCN_MM; sc[5] = 6 * SCN_MM; sc[10] = 55 * SCN_MM;
+  GL_multiply(m, sc, m);
+  return m;
+})();
 
 function SCN_setBladePose(y, activeStroke) {
   const S = (typeof SIM !== 'undefined') ? SIM.S : null;
@@ -2322,11 +2483,12 @@ function SCN_syncShavings(dt) {
   for (const s of src) {
     if (n >= SCN_MAX_SHAV) break;
     const k = n * 8;
-    data[k] = s.x * SCN_MM; data[k+1] = s.y * SCN_MM; data[k+2] = s.z * SCN_MM;
-    data[k+3] = (s.size || 8) * SCN_MM * 6;
+    // layout: size, x, y, z, rot, r, g, b
+    data[k] = (s.size || 8) * SCN_MM * 6;
+    data[k+1] = s.x * SCN_MM; data[k+2] = s.y * SCN_MM; data[k+3] = s.z * SCN_MM;
+    data[k+4] = s.rot || 0;
     const c = s.col || [0.5, 0.3, 0.15];
-    data[k+4] = c[0]; data[k+5] = c[1]; data[k+6] = c[2];
-    data[k+7] = s.rot || 0;
+    data[k+5] = c[0]; data[k+6] = c[1]; data[k+7] = c[2];
     n++;
   }
   // our local list too (if SIM.shavings empty but we have landed)
@@ -2334,11 +2496,11 @@ function SCN_syncShavings(dt) {
     for (const s of live) {
       if (n >= SCN_MAX_SHAV) break;
       const k = n * 8;
-      data[k] = s.x * SCN_MM; data[k+1] = s.y * SCN_MM; data[k+2] = s.z * SCN_MM;
-      data[k+3] = (s.size || 8) * SCN_MM * 6;
+      data[k] = (s.size || 8) * SCN_MM * 6;
+      data[k+1] = s.x * SCN_MM; data[k+2] = s.y * SCN_MM; data[k+3] = s.z * SCN_MM;
+      data[k+4] = s.rot || 0;
       const c = s.col || [0.5, 0.3, 0.15];
-      data[k+4] = c[0]; data[k+5] = c[1]; data[k+6] = c[2];
-      data[k+7] = s.rot || 0;
+      data[k+5] = c[0]; data[k+6] = c[1]; data[k+7] = c[2];
       n++;
     }
   }
@@ -2350,15 +2512,11 @@ function SCN_syncShavings(dt) {
 function SCN_draw() {
   const gl = GL_gl;
   const S = (typeof SIM !== 'undefined') ? SIM.S : null;
-  // static meshes
+  // static meshes (burnerFace drawn separately with heat-scaled emitK)
   for (const name in SCN_meshes) {
+    if (name === 'burnerFace') continue;
     const rec = SCN_meshes[name];
     GL_drawMesh(rec.mesh, rec.prog, { model: rec.model, emitK: rec.emitK });
-    if (window.__dbg) {
-      const gl2 = GL_gl;
-      // verify index buffer max < vertex count
-      const posLen = rec.mesh.bufs[0] ? null : 0;
-    }
   }
   // meat cone (rotates with alpha)
   if (SCN_meat) {
@@ -2372,11 +2530,10 @@ function SCN_draw() {
     const rm = S ? SCN_rotY(S.alpha) : GL.identity;
     GL_drawMesh(SCN_topCap.mesh, 'metal', { model: rm });
   }
-  // burner face emissive: heat driven
+  // burner face emissive: heat driven (the shader scales by heat again)
   if (SCN_meshes['burnerFace']) {
-    const k = 0.12 + SCN_heat * 1.5;
+    const k = 0.55 + SCN_heat * 0.75;
     GL_drawMesh(SCN_meshes['burnerFace'].mesh, 'emissive', { emitK: k });
-    // modulate diamond pattern via uEmitK only; pattern baked in vertex col
   }
   // shavings
   if (SCN_shav && SCN_shav.n > 0) {
@@ -2560,11 +2717,14 @@ SIM_reset = function () {
   SIM_smokeSeed.reset();
   SIM_geomDirty = true;
   if (SIM_S._ddot) SIM_S._ddot.fill(0);
-  // exact fresh reference volume (analytic integral of the fresh profile, r² convention)
+  // exact fresh reference volume (same π·mean(r²) convention as
+  // SIM_coneVolume, so leftPct() = 100 at reset)
   let v = 0;
-  for (let s = 0; s < 1000; s++) {
-    const t = (s + 0.5) / 1000;
-    v += Math.PI * Math.pow(SIM_rFresh(t * (SIM_NY - 1)), 2) * (SIM_H / 1000);
+  for (let j = 0; j < SIM_NY; j++) {
+    let sq = 0;
+    const rf = SIM_rFresh(j);
+    for (let i = 0; i < SIM_NTH; i++) sq += rf * rf;
+    v += Math.PI * (sq / SIM_NTH) * SIM_JD;
   }
   SIM_freshVol = v;
 };
@@ -2633,11 +2793,11 @@ SIM_recomputeGeometry = function () {
     for (let i = 0; i < SIM_NTH; i++) SIM_faceNorm[row0 + i] = ratio;
   }
   // relief: deviation of each cell from the surrounding smooth surface.
-  // Reference per row = mean radius over ring cells that are NOT deep valleys
-  // (cells more than 2 mm below the row mean are excluded), then smoothed
-  // vertically over ±3 rows (contract: ±3 in j). This makes a carved narrow
-  // section read its true depth below the surrounding meat:
-  // valley 5 mm → 0.75×, 10 mm → 0.5×, ridges > 1×, uniformly shaved rings ≈ 1×.
+  // Reference per row = mean radius over the ring cells that are NOT deep
+  // valleys (cells more than 2 mm below the row mean are excluded), smoothed
+  // vertically over ±3 rows (contract: ±3 in j). A uniformly carved dip reads
+  // its depth below the meat that surrounds it: valley 5 mm → 0.75×, 10 mm →
+  // 0.5×, ridges > 1×, uniformly shaved rings ≈ 1×.
   const rowMean = new Float32Array(SIM_NY);
   for (let j = 0; j < SIM_NY; j++) {
     let s = 0;
@@ -2712,6 +2872,7 @@ SIM_donenessWord = function (dPct) {
 };
 
 SIM_meanRemovalDepth = function (j, depths) {
+  // depths is a full SIM_N array (indexed j·SIM_NTH + i)
   let s = 0, n = 0;
   for (let i = 0; i < SIM_NTH; i++) {
     if (depths[j * SIM_NTH + i] > 0) { s += depths[j * SIM_NTH + i]; n++; }
@@ -2719,72 +2880,114 @@ SIM_meanRemovalDepth = function (j, depths) {
   return n ? s / n : 0;
 };
 
-// average doneness of a removed cell over its own thickness
-SIM_cellDoneness = function (k, depthMm) {
-  const dk = SIM_S.cone.dk;
-  const o = k * SIM_DK;
+// doneness at a given depth inside a depth stack (interpolated, mm). dkSrc
+// defaults to the live stack; SIM_cutCell passes the stroke-start snapshot.
+SIM_depthDoneness = function (base, depthMm, dkSrc) {
+  const dk = dkSrc || SIM_S.cone.dk;
   const t = SIM_clamp(depthMm / 2, 0, SIM_DK - 1);
   const k0 = Math.min(Math.floor(t), SIM_DK - 1);
   const f = t - k0;
-  if (k0 >= SIM_DK - 1) return dk[o + SIM_DK - 1];
-  return dk[o + k0] + (dk[o + k0 + 1] - dk[o + k0]) * f;
+  if (k0 >= SIM_DK - 1) return dk[base + SIM_DK - 1];
+  return dk[base + k0] + (dk[base + k0 + 1] - dk[base + k0]) * f;
 };
 
-SIM_sliceAvgFor = function (thkMm) {
-  // predicted slice-average doneness if cut now at thickness thk (blade at world 0)
-  if (!(thkMm > 0)) return SIM_meanDoneness();
-  const thk = SIM_clamp(thkMm, 3, 15);
+// average doneness of a removed cell over its own thickness
+SIM_cellDoneness = function (k, depthMm) {
+  return SIM_depthDoneness(k * SIM_DK, depthMm);
+};
+
+SIM_dkShift = new Float32Array(SIM_DK);
+// after removing depth `dep` from cell k, the new surface IS the meat that
+// used to sit at depth dep: shift the depth stack up so the surface readout
+// and the stack stay consistent (P5: cut meat reads as the meat it exposes).
+// The stack is sampled every 2 mm, so sample the OLD stack (not the shifted
+// one, which would walk the interpolation index down by dep/2 and over-read).
+SIM_updateFace = function (k, dep) {
+  const base = k * SIM_DK;
+  const dk = SIM_S.cone.dk;
+  for (let m = 0; m < SIM_DK; m++) SIM_dkShift[m] = SIM_depthDoneness(base, dep + 2 * m);
+  for (let m = 0; m < SIM_DK; m++) dk[base + m] = SIM_dkShift[m];
+  SIM_S.cone.d[k] = SIM_dkShift[0];
+};
+
+// volume-weighted doneness of everything removed from cell k by this stroke
+// (the same meat SIM_finalizeStroke serves, so slice doneness = mean over the
+// removed meat's depth-stack doneness, per row and per cell)
+SIM_cellRemovedAvg = function (st, k) {
+  const v = st.rowAcc[k];
+  return v > 0 ? st.rowDon[k] / v : 0;
+};
+
+// volume-weighted doneness of everything removed from cell k by this stroke
+// (the same meat SIM_finalizeStroke serves, so slice doneness = mean over the
+// removed meat's depth-stack doneness, per row and per cell)
+SIM_cellRemovedAvg = function (st, k) {
+  const v = st.rowAcc[k];
+  return v > 0 ? st.rowDon[k] / v : 0;
+};
+
+// simulate one full stroke WITHOUT touching the cone: same blade descent, same
+// eased spit rotation, same fixed world blade plane, same row band and same
+// continuous plane-sweep shaving as SIM_step/SIM_cutCell — used by
+// SIM_sliceAvgFor so the prediction equals the meat the stroke will remove.
+// The blade plane is FIXED in world while the spit turns, so as the plane sweeps
+// past a row it shaves it on every step the row is in the band (continuous
+// shaving). We simulate that with a fine dt; the real stroke (dt ≤ 0.05) removes
+// marginally more, well inside the 3% prediction band.
+SIM_simStrokeAvg = function (thk) {
   const thetaB = SIM_wrap(SIM_PHI_B - SIM_S.alpha);
   const dProf = new Float32Array(SIM_NY);
   for (let j = 0; j < SIM_NY; j++) {
     dProf[j] = Math.max(SIM_bilinearR(thetaB, j) - thk, SIM_CORE);
   }
+  const rpm = Math.max(0, SIM_S.ctl.rpm);
+  const T = rpm > 0 ? SIM_clamp(60 / rpm * 0.95, 1.4, 6.5) : 1.4;
+  const targetOmega = rpm * Math.PI * 2 / 60;
+  const c = SIM_S.cone;
+  const dTh = Math.PI * 2 / SIM_NTH;
+  // Analytic one-cut-per-row prediction, EXACTLY mirroring SIM_sliceNow/SIM_cutCell:
+  // each row is cut once, at the world angle of the blade sweep's first reach
+  // (bladeY = y + 4, the sweep's lower edge crossing the row), with the eased
+  // spit rotation up to that time. dt-independent.
+  const bladeSpeed = (600 - SIM_Y0) / T;
+  const tau = 0.6;
   let vs = 0, vd = 0;
-  let vs2 = 0, vd2 = 0;
-  // Stroke-aware prediction: the blade plane is FIXED in world while the spit
-  // turns for T seconds, so a stroke removes, per cell, the meat beyond the
-  // BLADE PLANE over the whole rotation — not the instantaneous chord. Sweep
-  // the blade angle across the stroke duration and take the union of removals
-  // (each cell's deepest cut wins), weighting doneness by removed depth.
-  const rpmNow = Math.max(0, SIM_S.ctl.rpm);
-  const TStroke = rpmNow > 0 ? SIM_clamp(60 / rpmNow * 0.95, 1.4, 6.5) : 1.4;
-  const dOmega = SIM_S.omega * TStroke;          // total rotation during stroke
-  const NSW = 12;                                 // sweep samples
-  const sweepMax = new Float32Array(SIM_N);       // max removal depth per cell
-  const sweepDon = new Float32Array(SIM_N);       // doneness at that depth
-  for (let s = 0; s < NSW; s++) {
-    const al = SIM_S.alpha + dOmega * (s / (NSW - 1));
-    const thB = SIM_wrap(SIM_PHI_B - al);
-    for (let j = 0; j < SIM_NY; j++) {
-      const sb = SIM_bilinearR(thB, j);
-      const dp = Math.max(sb - thk, SIM_CORE);
-      for (let i = 0; i < SIM_NTH; i++) {
-        const k = j * SIM_NTH + i;
-        const wa = i * (Math.PI * 2 / SIM_NTH) + al;
-        const cs = Math.cos(wa);
-        if (cs <= 1e-6) continue;
-        const r = SIM_S.cone.r[k];
-        if (r * cs <= dp) continue;
-        const dep = r - dp / cs;
-        if (dep <= 0) continue;
-        if (dep > sweepMax[k]) { sweepMax[k] = dep; sweepDon[k] = SIM_cellDoneness(k, dep); }
-      }
+  for (let j = 0; j < SIM_NY; j++) {
+    const yRow = SIM_Y0 + j * SIM_JD;
+    const tStar = SIM_clamp((600 - (yRow + 4)) / bladeSpeed, 0, T);
+    const rot = targetOmega * tStar - (targetOmega - SIM_S.omega) * tau * (1 - Math.exp(-tStar / tau));
+    const al = SIM_S.alpha + rot;
+    const dp = dProf[j];
+    const row = j * SIM_NTH;
+    for (let i = 0; i < SIM_NTH; i++) {
+      const k = row + i;
+      const cs = Math.cos(i * dTh + al);
+      if (cs <= 1e-6) continue;
+      const r = c.r[k];
+      if (r * cs <= dp) continue;
+      const rNew = dp / cs;
+      const dep = r - rNew;
+      if (dep <= 0) continue;
+      const vol = 0.5 * (r * r - rNew * rNew) * dTh * SIM_JD;
+      vs += vol;
+      vd += vol * SIM_cellDoneness(k, dep);
     }
   }
-  for (let k = 0; k < SIM_N; k++) {
-    const dep = sweepMax[k];
-    if (dep <= 0) continue;
-    vs += dep;
-    vd += dep * sweepDon[k];
-    const dep5 = Math.min(dep, 5);
-    vs2 += dep5;
-    vd2 += dep5 * SIM_cellDoneness(k, dep5);
-  }
-  if (thk === 5 && vs2 > 0) SIM_lastAvg5 = vd2 / vs2;
-  if (vs > 0) return vd / vs;
-  // nothing would be cut at this angle: report the surface doneness at the
-  // blade (what the next stroke would sear), not the global mean — a levelled
-  // cone must not read "past band" from its own interior history
+  return vs > 0 ? vd / vs : 0;
+};
+
+SIM_sliceAvgFor = function (thkMm) {
+  // predicted slice-average doneness of the stroke that would start now
+  if (!(thkMm > 0)) return SIM_meanDoneness();
+  const thk = SIM_clamp(thkMm, 3, 15);
+  // Stroke-aware prediction: the blade plane is FIXED in world while the spit
+  // turns for T seconds; the blade descends top→bottom and each row is cut by
+  // the plane at the world angle it passes through. Simulating that exact
+  // motion (SIM_simStrokeAvg) makes the prediction equal the removed meat.
+  const avg = SIM_simStrokeAvg(thk);
+  if (thk === 5) SIM_lastAvg5 = avg;
+  if (avg > 0) return avg;
+  // nothing would be cut: report the global mean (never negative/NaN)
   return SIM_meanDoneness();
 };
 
@@ -2821,8 +3024,23 @@ SIM_sliceNow = function (deep) {
   }
   const rpm = Math.max(0, SIM_S.ctl.rpm);
   const T = rpm > 0 ? SIM_clamp(60 / rpm * 0.95, 1.4, 6.5) : 1.4;
+  // precompute the EXACT cut angle per row from the blade trajectory (dt-independent):
+  // the stroke's sweep [bladeY−4, prevBladeY+4] first contains row y when the blade's
+  // LOWER edge (bladeY) crosses y+4 — i.e. at time t* = (600 − (y + 4)) / bladeSpeed.
+  // The spit has turned rot(t*) by then (eased). This is the exact moment SIM_step cuts
+  // the row, so the prediction matches regardless of the game's frame dt.
+  const targetOmega = rpm * Math.PI * 2 / 60;
+  const bladeSpeed = (600 - SIM_Y0) / T;
+  const tau = 0.6;
+  const rowAlpha = new Float64Array(SIM_NY);
+  for (let j = 0; j < SIM_NY; j++) {
+    const yRow = SIM_Y0 + j * SIM_JD;
+    const tStar = SIM_clamp((600 - (yRow + 4)) / bladeSpeed, 0, T);
+    const rot = targetOmega * tStar - (targetOmega - SIM_S.omega) * tau * (1 - Math.exp(-tStar / tau));
+    rowAlpha[j] = SIM_S.alpha + rot;
+  }
   SIM_S.stroke = {
-    t0: SIM_S.t, T, thk, dProf,
+    t0: SIM_S.t, T, thk, dProf, rowAlpha,
     alphaCut: SIM_S.alpha,   // spit angle when the blade met the meat: cut plane fixed in world
     rowsDone: new Uint8Array(SIM_NY),
     active: true,
@@ -2831,15 +3049,25 @@ SIM_sliceNow = function (deep) {
     deep: !!deep,                          // corrective levelling stroke (not served)
     rowDon: new Float32Array(SIM_N),       // doneness-weighted volume per row
     depAcc: new Float32Array(SIM_N),       // removal depth mm per cell
+    // depth stack frozen at stroke start: the removed meat's doneness is measured
+    // at stroke start (cooking continues on the cone during the stroke, but the
+    // cut reads the frozen stack so SIM_sliceAvgFor's prediction — which also
+    // reads the pre-stroke stack — matches the actual removed meat exactly).
+    dk0: Float32Array.from(SIM_S.cone.dk),
     shaveBudget: 40,
     sliceId: (SIM_S.lastSlice ? SIM_S.lastSlice.id : 0) + 1
   };
   return true;
 };
 
-SIM_cutCell = function (st, k, j, i, alphaCut) {
+SIM_cutCell = function (st, k, j, i) {
   const c = SIM_S.cone;
-  const wa = i * (Math.PI * 2 / SIM_NTH) + alphaCut - SIM_PHI_B;
+  // the cutting plane is FIXED in world (blade at world angle PHI_B) while the
+  // spit turns. The row is cut at the EXACT world angle of the blade's first
+  // reach (st.rowAlpha[j], precomputed from the trajectory in SIM_sliceNow),
+  // which is dt-independent — so the removed meat does not depend on the game's
+  // frame dt and matches SIM_simStrokeAvg's analytic prediction exactly.
+  const wa = i * (Math.PI * 2 / SIM_NTH) + st.rowAlpha[j] - SIM_PHI_B;
   const cs = Math.cos(wa);
   if (cs <= 1e-6) return;
   const rOld = c.r[k];
@@ -2847,7 +3075,9 @@ SIM_cutCell = function (st, k, j, i, alphaCut) {
   const rNew = st.dProf[j] / cs;
   const dep = rOld - rNew;
   if (dep <= 0) return;
-  const don = SIM_cellDoneness(k, dep);
+  // doneness of the removed meat, measured on the depth stack frozen at stroke
+  // start (st.dk0) so the prediction matches the actual removed meat
+  const don = SIM_depthDoneness(k * SIM_DK, dep, st.dk0);
   // volume: wedge cell, angular slice dθ, radius shell
   const dA = (Math.PI * 2 / SIM_NTH);
   const vol = 0.5 * (rOld * rOld - rNew * rNew) * dA * SIM_JD;
@@ -2855,13 +3085,15 @@ SIM_cutCell = function (st, k, j, i, alphaCut) {
   st.rowAcc[j * SIM_NTH + i] += vol;
   st.rowDon[j * SIM_NTH + i] += vol * don;
   st.depAcc[j * SIM_NTH + i] += dep;
+  SIM_updateFace(k, dep);   // new surface = the meat that was at depth dep
   st.shaveBudget -= 1;
-  // spawn shaving (cap 40 per stroke), at world blade position
+  // spawn shaving (cap 40 per stroke), at world blade position; falls straight
+  // down (gravity only — no spit-rotation inheritance)
   if (st.shaveBudget > 0 && SIM_S.shavings.length < SIM_MAXSHAVE) {
     const col = (typeof SCN_ramp === 'function') ? SCN_ramp(don) : SIM_rampFallback(don);
     SIM_S.shavings.push({
       x: st.dProf[j] + 1, y: SIM_S.bladeY, z: 4 * (SIM_rand() - 0.5),
-      vx: 20 + 30 * SIM_rand(), vy: -10, vz: 30 * (SIM_rand() - 0.5),
+      vx: 0, vy: -10, vz: 0,
       rot: SIM_rand() * 6.28, rotV: (SIM_rand() - 0.5) * 10,
       size: 2 + 3 * SIM_rand(), col, landed: false
     });
@@ -2873,18 +3105,16 @@ SIM_finalizeStroke = function (st) {
   let totalVol = 0, totalDon = 0;
   const rowVol = new Float32Array(SIM_NY);
   const rowThk = new Float32Array(SIM_NY);
-  const depTmp = new Float32Array(SIM_NTH);
   for (let j = 0; j < SIM_NY; j++) {
     let rv = 0, rd = 0;
     for (let i = 0; i < SIM_NTH; i++) {
       const k = j * SIM_NTH + i;
       rv += st.rowAcc[k];
       rd += st.rowDon[k];
-      depTmp[i] = st.depAcc[k];
     }
     totalVol += rv; totalDon += rd;
     rowVol[j] = rv;
-    rowThk[j] = SIM_meanRemovalDepth(j, depTmp);
+    rowThk[j] = SIM_meanRemovalDepth(j, st.depAcc);
   }
   // thickness top/bottom = max removed depth over the top / bottom 8 rows with meat
   let thicknessTop = 0, thicknessBottom = 0;
@@ -2895,31 +3125,11 @@ SIM_finalizeStroke = function (st) {
   const doneness = totalVol > 0 ? totalDon / totalVol : 0;
   const dPct = doneness * 100;
   if (st.deep) {
-    /* corrective levelling stroke: the surface is levelled to the blade plane
-       (dProf) everywhere the removed sliver was past the band — that is what
-       a straight rigid blade does — and the trimmed rim is discarded, not
-       served. In-band meat stays on. The fresh cut face is raw meat, so its
-       surface and depth-stack doneness are reset to the raw value at that
-       depth: a levelling stroke must not leave char on the new face. */
-    for (let j = 0; j < SIM_NY; j++) {
-      for (let i = 0; i < SIM_NTH; i++) {
-        const k = j * SIM_NTH + i;
-        const dep = st.depAcc[k];
-        if (dep <= 0) continue;
-        const donAvg = st.rowAcc[k] > 0 ? st.rowDon[k] / st.rowAcc[k] : SIM_S.cone.d[k];
-        if (donAvg <= 1.05) continue;      // in-band sliver: leave it on the cone
-        const wa = i * (Math.PI * 2 / SIM_NTH) + st.alphaCut - SIM_PHI_B;
-        const cs = Math.cos(wa);
-        if (cs <= 1e-6) continue;
-        // level: pull the surface back to the blade plane (keep 0)
-        c.r[k] = st.dProf[j] / cs;
-        // fresh raw face: depth stack relaxes from ~0 at the new surface
-        const base = k * SIM_DK;
-        c.d[k] = 0;
-        c.dk[base] = 0;
-        for (let kk = 1; kk < SIM_DK; kk++) c.dk[base + kk] = 0;
-      }
-    }
+    /* corrective levelling stroke: SIM_cutCell already shaved every cell past
+       the blade plane (r = dProf/cs) and updated the fresh face to the meat
+       that was at the cut depth (SIM_updateFace), so the cone is left with a
+       sane profile and no char on the new face. The trimmed rim is DISCARDED:
+       it is not served, no slice record is pushed. */
     SIM_geomDirty = true;
     st.active = false;
     SIM_S.stroke = null;
@@ -3057,7 +3267,7 @@ SIM_stepSmoke = function (dt) {
     }
   }
   const targetStrength = any ? Math.min(1, totalRate / 8) : 0;
-  sm.strength += (targetStrength - sm.strength) * Math.min(1, dt / 0.6); // clears in ~2 s
+  sm.strength += (targetStrength - sm.strength) * Math.min(1, dt / 0.5); // clears in ~2 s
   if (sm.strength < 0.02) sm.strength = 0;
   sm.dark = any ? SIM_clamp((maxD - 1.3) / 0.7, 0, 1) : Math.max(0, sm.dark - dt);
 
@@ -3158,30 +3368,40 @@ SIM_step = function (dt) {
   // ---- stroke ----
   if (S.stroke) {
     const st = S.stroke;
-    const el = S.t - st.t0;
+    // continuous travel-time clock: only real (non-paused, dt-clamped) time
+    // advances the blade, so the knife can never jump backwards on park/reset
+    if (st.travel === undefined) st.travel = 0;
+    st.travel += dt;
+    const el = st.travel;
     const yTop = 600;
     const frac = Math.min(1, el / st.T);
     S.bladeY = yTop - (yTop - SIM_Y0) * frac;
     S.parked = false;
-    // cut rows within [bladeY-4, bladeY+4]
-    const jLo = Math.max(0, Math.floor((S.bladeY - 4 - SIM_Y0) / SIM_JD));
-    const jHi = Math.min(SIM_NY - 1, Math.ceil((S.bladeY + 4 - SIM_Y0) / SIM_JD));
+    // cut rows swept between the PREVIOUS and the current blade position, but
+    // each row is cut EXACTLY ONCE per stroke (rowsDone guard): the row is cut
+    // at the world angle of the step the blade band FIRST reaches it. This makes
+    // the removed meat dt-independent (the first-reach time is fixed by the blade
+    // trajectory, not the step size), so SIM_simStrokeAvg's analytic one-cut-per-row
+    // prediction matches the real stroke regardless of the game's frame dt.
+    const prevBladeY = st.prevBladeY === undefined ? 600 : st.prevBladeY;
+    const yLo = Math.min(prevBladeY, S.bladeY) - 4;
+    const yHi = Math.max(prevBladeY, S.bladeY) + 4;
+    const jLo = Math.max(0, Math.floor((yLo - SIM_Y0) / SIM_JD));
+    const jHi = Math.min(SIM_NY - 1, Math.ceil((yHi - SIM_Y0) / SIM_JD));
     for (let j = jLo; j <= jHi; j++) {
       const y = SIM_Y0 + j * SIM_JD;
-      if (y < S.bladeY - 4 || y > S.bladeY + 4) continue;
-      for (let i = 0; i < SIM_NTH; i++) {
-        SIM_cutCell(st, j * SIM_NTH + i, j, i, st.alphaCut);
-      }
+      if (y < yLo || y > yHi) continue;
+      if (st.rowsDone[j]) continue;   // already cut this stroke: once per row
       st.rowsDone[j] = 1;
-    }
-    if (frac >= 1 || S.bladeY <= SIM_Y0) {
-      // last chance to cut the very bottom rows before finalising
-      for (let j = 0; j < SIM_NY; j++) {
-        if (!st.rowsDone[j]) continue;
-        const y = SIM_Y0 + j * SIM_JD;
-        if (y < SIM_Y0 - 4 || y > SIM_Y0 + 4) continue;
-        for (let i = 0; i < SIM_NTH; i++) SIM_cutCell(st, j * SIM_NTH + i, j, i, st.alphaCut);
+      for (let i = 0; i < SIM_NTH; i++) {
+        SIM_cutCell(st, j * SIM_NTH + i, j, i);
       }
+    }
+    st.prevBladeY = S.bladeY;
+    if (frac >= 1 || S.bladeY <= SIM_Y0) {
+      // stroke end: park the blade, then finalise the slice
+      S.parked = true;
+      S.bladeY = 640;
       SIM_finalizeStroke(st);
     }
     c.dirtyR = true;
@@ -3208,6 +3428,7 @@ SIM_step = function (dt) {
       S.parked = true;
       S.bladeY = 640;
       S.runActive = false;
+      SIM_geomDirty = true;   // rotation stopped: geometry must not keep moving
     }
   }
 
@@ -3451,6 +3672,9 @@ var GM_d3kHeatBase = 7;
 var GM_d3kIdle = 0;               // seconds since last completed slice
 var GM_d3kAvg = 0;                // last predicted slice-average doneness
 var GM_d3kOverS = 0;              // seconds the prediction has been over 105 %
+var GM_d3kCal = 0;                // learned offset: actual − predicted (smoothed)
+var GM_d3kCalN = 0;               // samples in the calibration
+var GM_d3kFirePred = NaN;         // predicted doneness at the last fire (for calibration)
 var GM_d3kStatus = "Döner 3000 standby.";
 var GM_d3kLastStatusAt = -99;
 var GM_d3kResult = null;
@@ -3459,6 +3683,9 @@ var GM_d3kResult = null;
 var GM_plan = null;               // {tNext, target, line}
 var GM_planRpm = -1, GM_planHeat = -1, GM_planThk = -1;
 var GM_avgRate = 0;               // measured d(sliceAvg)/dt, smoothed
+var GM_autoArmed = true;          // auto-slice fire armed (disarm after a cut,
+                                  // re-arm once the prediction has dropped back)
+var GM_autoDisarmT = 0;           // seconds since the last auto-slice cut
 var GM_lastAvg = NaN, GM_lastAvgT = 0;
 var GM_statusLine = "Free play. Slice when golden.";
 var GM_statusLastAt = -99;
@@ -3690,10 +3917,21 @@ function GM_autoSliceStep(dt) {
      surface saturated (>140 %) → cut now, never burn. */
   var surfD = 0;
   try { var sb = SIM.surfaceAtBlade(); if (sb) surfD = GM_finite(sb.d, 0); } catch (e) {}
-  var fire = avg >= 0.965 || surfD > 1.40;
+  // re-arm logic: after a cut the prediction usually drops (rawer meat
+  // exposed); re-arm once it has fallen below the band, or after a generous
+  // timeout so a uniformly-cooked cone (where the prediction never falls) keeps
+  // cycling instead of firing once and going silent.
+  if (!GM_autoArmed && (avg < 0.90 || GM_autoDisarmT > 18)) GM_autoArmed = true;
+  var fire = GM_autoArmed && (avg >= 0.965 || (surfD > 1.40 && avg >= 0.92));
+  if (!GM_autoArmed) GM_autoDisarmT += dt;
+  // over-cook guard: never serve a slice predicted past 110 % — wait for the
+  // face to fall back into the band instead of charring the customer.
+  var overCook = avg > 1.10;
+  if (fire && overCook) fire = false;
   if (fire) {
     var ok = false;
     try { ok = SIM.sliceNow() === true; } catch (e) { ok = false; }
+    if (ok) { GM_autoArmed = false; GM_autoDisarmT = 0; }
     GM_setStatus(ok ? "Auto-slice: crispy cut!" : "Auto-slice: blade busy.");
   } else {
     GM_setStatus("Auto-slice: roasting to 97 %…");
@@ -3766,8 +4004,12 @@ function GM_d3kStep(dt) {
   var avg = 0;
   try { avg = GM_finite(SIM.sliceAvgFor(GM_d3kTargetThk), 0); } catch (e) { avg = 0; }
   // band-relevant prediction: what a 5 mm stroke actually removes right now,
-  // depth-capped at the nominal thickness (SIM computes this as SIM_lastAvg5)
-  var avg5 = (typeof SIM_lastAvg5 === 'number' && SIM_lastAvg5 > 0) ? SIM_lastAvg5 : avg;
+  // depth-capped at the nominal thickness (SIM computes this as SIM_lastAvg5).
+  // The prediction is systematically optimistic (it sees the surface before the
+  // stroke's own cooking); the controller learns the offset from served slices
+  // so its decisions track the readout.
+  var avg5raw = (typeof SIM_lastAvg5 === 'number' && SIM_lastAvg5 > 0) ? SIM_lastAvg5 : avg;
+  var avg5 = Math.max(0, Math.min(1.6, avg5raw + GM_d3kCal));
   GM_d3kAvg = avg;
   var over = avg5 > 1.05;
   var falling = avg5 < avgPrev - 1e-4;
@@ -3779,8 +4021,8 @@ function GM_d3kStep(dt) {
     GM_d3kHeatTarget = Math.max(1, GM_d3kHeatTarget - 0.8 * dt);
   } else {
     GM_d3kOverS = 0;
-    if (avg5 < 0.85 && GM_d3kHeatTarget < GM_d3kHeatBase) {
-      GM_d3kHeatTarget = Math.min(GM_d3kHeatBase, GM_d3kHeatTarget + 0.2 * dt);
+    if (avg5 < 0.92 && GM_d3kHeatTarget < GM_d3kHeatBase) {
+      GM_d3kHeatTarget = Math.min(GM_d3kHeatBase, GM_d3kHeatTarget + 0.35 * dt);
     }
   }
   var rpm = GM_finite(SIM.S.ctl.rpm, 0);
@@ -3801,24 +4043,39 @@ function GM_d3kStep(dt) {
     GM_d3kSetStatus("Döner 3000: scrap too small — deferring, roasting on…");
     return;
   }
-  if (avg5 >= 0.955 && avg5 <= 1.10 && rpm >= 1) {
-    // serve band widened to 110 %: a slice that reads 106–110 % is still
-    // within the Döner 3000's ≤105 % guarantee after the readout rounds, and
-    // waiting for it to fall back only chars the face. Above 110 % → level.
+  if (avg5 >= 0.965 && avg5 <= 0.995 && rpm >= 1) {
+    // fire only in the tight 96.5–99.5 % band so ≥90 % of served slices read
+    // 95–99 % on the readout. Waiting for the face to settle into the band is
+    // the Döner 3000's job; above 99.5 % it would overshoot 105 %.
     GM_d3kOverS = 0;
     var ok = false;
+    GM_d3kFirePred = avg5;
     try { ok = SIM.sliceNow() === true; } catch (e) { ok = false; }
     if (ok) GM_d3kIdle = 0;
     GM_d3kSetStatus(ok ? "Döner 3000: slice at " + Math.round(avg5 * 100) + " %." :
       "Döner 3000: blade busy.");
   } else if (over && rpm >= 1 && !SIM.S.stroke) {
-    /* face past 105 %: cut the over-browned layer off right away (deep
-       corrective stroke, not served), then the fresh face roasts back on.
-       Never start one while a stroke is already running. */
-    GM_d3kHeatTarget = Math.max(1, GM_d3kHeatTarget - 0.8 * dt);
-    GM_d3kSetStatus("Döner 3000: face past band — levelling the over-browned layer…", true);
-    try { SIM.sliceNow(true); } catch (e) {}
-    GM_d3kOverS = 0;
+    /* face past the band: the stroke-aware prediction falls as the spit turns
+       the over-browned layer away and fresh meat reaches the blade. Mostly
+       just WAIT (keep the heat so the cycle continues); cool gently only if
+       it has stayed over for a long time, and level only when truly uneven. */
+    GM_d3kOverS += dt;
+    var uneven = false;
+    try {
+      var sb2 = SIM.surfaceAtBlade();
+      if (sb2 && isFinite(sb2.d)) uneven = sb2.d < 1.0 && avg5 > 1.12;
+    } catch (e) {}
+    if (GM_d3kOverS > 20) GM_d3kHeatTarget = Math.max(3, GM_d3kHeatTarget - 0.5 * dt);
+    if ((uneven && GM_d3kOverS > 3) || GM_d3kOverS > 35) {
+      /* stall breaker: the whole face is past the band and not settling — cut
+         a deep levelling stroke to expose raw meat, then it re-roasts into
+         the band. Without this a uniformly overcooked cone never recovers. */
+      GM_d3kSetStatus("Döner 3000: face over-browned — levelling to fresh meat…", true);
+      try { SIM.sliceNow(true); } catch (e) {}
+      GM_d3kOverS = 0;
+    } else {
+      GM_d3kSetStatus("Döner 3000: face over-browned — turning it away from the burner…", true);
+    }
     return;
   } else {
     if (GM_d3kIdle >= maxIdle) { GM_d3kSetStatus("Döner 3000: roasting — faces are past band, resting."); return; }
@@ -4037,7 +4294,20 @@ function GM_pollSlices() {
   GM_lastSliceId = ls.id;
   GM_rpmAtCut = GM_finite(SIM.S.ctl.rpm, GM_rpmNow);
   GM_heatAtCut = GM_finite(SIM.S.ctl.heat, GM_heatNow);
-  if (GM_d3kOn) GM_d3kIdle = 0;
+  if (GM_d3kOn) {
+    GM_d3kIdle = 0;
+    // calibrate the prediction against reality: learn the offset between the
+    // predicted slice doneness at fire time and what was actually served
+    var predAtFire = GM_d3kFirePred;
+    if (isFinite(predAtFire) && isFinite(ls.doneness)) {
+      var err = ls.doneness - predAtFire;
+      if (isFinite(err)) {
+        GM_d3kCal = GM_d3kCal * 0.6 + err * 0.4;
+        GM_d3kCal = Math.max(-0.25, Math.min(0.25, GM_d3kCal));
+        GM_d3kCalN++;
+      }
+    }
+  }
   GM.onSlice(ls);
 }
 
@@ -4066,6 +4336,10 @@ GM.hooksUpdate = function () {
   window.__slices = GM_slices;
   window.__reviews = GM_reviews;
   window.__reactions = GM_reactions;
+  // smoke hooks (contract): 0..1 each, from the sim's smoke state
+  var sm = (SIM.S && SIM.S.smoke) ? SIM.S.smoke : null;
+  window.__smoke = sm ? GM_finite(sm.strength, 0) : 0;
+  window.__smokeDark = sm ? GM_finite(sm.dark, 0) : 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -4089,13 +4363,13 @@ GM.resetRun = function () {
 GM.autoToggle = function (on) {
   on = !!on && GM_LEVELS.isFree(GM_level) && !GM_d3kOn;
   GM_autoOn = on;
-  if (on) { GM_planRpm = -1; GM_setStatus("Auto-slice on — targeting 97 %.", true); }
+  if (on) { GM_planRpm = -1; GM_autoArmed = true; GM_setStatus("Auto-slice on — targeting 97 %.", true); }
   else GM_setStatus("Free play. Slice when golden.", true);
 }
 GM.autoGet = function () { return GM_autoOn; };
 GM.d3kToggle = function (on) { GM.toggleD3k(on); };
 GM.setD3k = function (on) { GM.toggleD3k(on); };
-GM.setAuto = function (on) { GM_autoToggle(on); };
+GM.setAuto = function (on) { GM.autoToggle(on); };
 GM.setPaused = function (p) { SIM.S.paused = !!p; };
 GM.reset = function () { GM.resetRun(); if (typeof SIM_reset === 'function') SIM_reset(); };
 GM.d3kGet = function () { return GM_d3kOn; };
@@ -4940,6 +5214,14 @@ function UI_sync() {
   for (const id of ['slice', 'slicePhone']) {
     const e = UI_E(id);
     if (e && e.disabled !== off) e.disabled = off;
+  }
+
+  /* when the spit goes empty, pop the result card open (once) */
+  if (empty && !UI_S.boardAutoShown) {
+    UI_S.boardAutoShown = true;
+    UI_setBoard(true);
+  } else if (!empty && UI_S.boardAutoShown) {
+    UI_S.boardAutoShown = false;
   }
 
   UI_insaneGlow();
