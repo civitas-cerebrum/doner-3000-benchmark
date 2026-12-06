@@ -1,0 +1,17 @@
+{
+  "model": "Claude Sonnet 5.5",
+  "harness": "Claude Code, headless, web access off",
+  "date": "2026-12-06",
+  "prompt": "version 5 (commit 7737be2): coordinated team of developer/reviewer duos",
+  "criteria": "93-criteria version (commit b14b814); criteria 92 and 93 were added after this run started",
+  "finished": true,
+  "wallSeconds": 8895,
+  "tokens": { "total": 70303876, "main": 8391183, "subagents": 61912693 },
+  "listedCostUSD": 23.29,
+  "compactions": 0,
+  "subagents": { "total": 18, "developers": 4, "reviewers": 8, "finalReviewers": 6 },
+  "verdicts": { "pass": 79, "fail": 14, "of": 93, "inThisRunsPrompt": { "pass": 79, "of": 91 } },
+  "failed": [18, 20, 35, 48, 61, 67, 77, 78, 86, 88, 89, 91, 92, 93],
+  "copying": "none found",
+  "notes": "Frame-rate criteria 8, 83 and 84 pass on 900 s of a 1097 s run; by the kit's letter they would be not testable (76 pass, 14 fail, 3 not testable). The page cooks about six times slower than the baseline, so the kit ran with longer waits; every adaptation is listed in ADAPTATIONS.md. The baseline of that date missed 27, 56 and 58 slightly in the same session."
+}
