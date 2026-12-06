@@ -75,6 +75,7 @@ h1 span{color:var(--acc)}
 .ctl output{color:var(--acc2);font-variant-numeric:tabular-nums;font-weight:600}
 input[type=range]{width:100%;accent-color:var(--acc);height:22px;margin:0}
 .row{display:flex;gap:10px}.row button{flex:1}
+.spd{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted,#b9a99c);white-space:nowrap}.spd select{font:inherit;font-weight:650;color:var(--text);background:#2a221d;border:1px solid var(--line);border-radius:12px;padding:10px 8px;cursor:pointer}
 button{font:inherit;font-weight:650;color:var(--text);background:#2a221d;border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer;transition:background .2s,transform .12s,border-color .2s,opacity .2s}
 button:hover{background:#342a23}
 button:active{transform:scale(.97)}
@@ -199,9 +200,10 @@ input[type=range]:disabled{opacity:.5;cursor:not-allowed}
       <input id="snd" type="checkbox"><i class="sw"></i></label>
     <div class="row">
       <button id="pause">Pause</button>
+      <label class="spd" title="Simulation speed: the same cooking and carving, faster">Speed <select id="speed" aria-label="Simulation speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label>
       <button id="reset">Reset</button>
     </div>
-    <p class="foot">The side facing the burner browns first. Meat that sits below the meat around it is shadowed by the rim and browns slower: the valleys between ridges 5 mm deep at about three quarters of the ridges' pace, 10 mm deep at about half; a wide recess more than 4.5 mm deep about 9 % slower per further mm. Protruding edges brown faster. Meat charred past 120 % smokes: grey smoke rises from the charred patches themselves, wherever they are, thicker the more of it is charred and the further past 120 %, light grey from meat just past 120 % and near black from the most burnt, and it clears a couple of seconds after the char is carved off. The knife is a straight blade: each cut lies one slice thickness inside a straight line fitted to the meat it meets, and takes everything beyond it, so a ridge or band that sticks out comes off whole (that slice is thicker there), and nothing below it. Fresh meat under a slice is rawer, so thick slices need more time. Customer satisfaction = slices served × success rate × 10 × speed multiplier − 1 point per second. A slice's success follows its mean doneness (the Last slice readout): 95–99 % as shown is full success, less below or above, negative when raw or burnt. Then 1.5 × the share of the slice under 80 % (pale core) or over 115 % (burnt crust) comes off, so a thin slice (up to 6 mm) can reach full success, an 8 mm one about 86 %, a 15 mm one about 22 %.</p>
+    <p class="foot">The side facing the burner browns first. Meat that sits below the meat around it is shadowed by the rim and browns slower: the valleys between ridges 5 mm deep at about three quarters of the ridges' pace, 10 mm deep at about half; a wide recess more than 4.5 mm deep about 9 % slower per further mm. Protruding edges brown faster. Meat charred past 130 % (nearly black) smokes, where enough of a patch is charred: the smoke rises from the charred patches themselves, thicker the more of it is charred and the further past 130 %; it starts thin and light grey and turns darker, then black, the longer the meat keeps burning; once off the meat it drifts up through the room (it does not turn with the spit), and it clears a couple of seconds after the char is carved off. The knife is a straight blade: each cut lies one slice thickness inside a straight line fitted to the meat it meets, and takes everything beyond it, so a ridge or band that sticks out comes off whole (that slice is thicker there), and nothing below it. Fresh meat under a slice is rawer, so thick slices need more time. Customer satisfaction = slices served × success rate × 10 × speed multiplier − 1 point per second. A slice's success follows its mean doneness (the Last slice readout): 95–99 % as shown is full success, less below or above, negative when raw or burnt. Then 1.5 × the share of the slice under 80 % (pale core) or over 115 % (burnt crust) comes off, so a thin slice (up to 6 mm) can reach full success, an 8 mm one about 86 %, a 15 mm one about 22 %.</p>
   </aside>
   </div>
 </div>
@@ -307,6 +309,31 @@ const FS=EXT+PREC+`uniform vec3 uCol,uEmis,uBlobA,uBlobB,uBg;uniform float uSpec
 float brushed(){vec3 L=vObj*vS;                                // object-space metres, streaks along the longest axis
   vec3 m=vS.x>=vS.y&&vS.x>=vS.z?vec3(1,0,0):vS.y>=vS.z?vec3(0,1,0):vec3(0,0,1),f=mix(vec3(900.),vec3(14.),m);
   return noise(L*f)*.6+noise(L*f*2.3+7.)*.4;}
+// the heap: a pile of loose shavings. Voronoi cells about 3 cm across in world space are the pieces lying on top,
+// each tipped its own way (its own normal), showing its seared side or its paler cut side, at a doneness drawn round
+// the served mean with the served spread (uPar.x mean, uPar.y spread); dark crevices between pieces, browned curled
+// edges, fine grain, matte with a few small greasy glints; thin edges of the heap (depth in the normal's length) fade
+// to its contact shadow
+vec3 h3(vec3 p){p=vec3(dot(p,vec3(127.1,311.7,74.7)),dot(p,vec3(269.5,183.3,246.1)),dot(p,vec3(113.5,271.9,124.6)));return fract(sin(p)*43758.5453);}
+void heap(inout vec3 base,inout vec3 N,inout float spec,inout float shin,inout float ao){
+  vec3 q=vW*vec3(24.,30.,24.)+(vec3(noise(vW*6.),noise(vW*6.+4.),noise(vW*6.+9.))-.5)*1.6,ip=floor(q),fp=fract(q);
+  float f1=9.,f2=9.;vec3 id=vec3(0.),rv=vec3(0.);
+  for(int k=0;k<27;k++){vec3 g=vec3(float(k-k/3*3),float(k/3-k/9*3),float(k/9))-1.,o=h3(ip+g),r=g+o-fp;float dd=dot(r,r);
+    if(dd<f1){f2=f1;f1=dd;id=o;rv=r;}else if(dd<f2)f2=dd;}
+  float gap=sqrt(f2)-sqrt(f1),th=max(length(vNo)-1.,0.)*.1;
+  float crust=step(.45,id.x),g=(id.y+id.z-1.)*1.7;
+  float d=clamp(uPar.x+g*max(uPar.y,.05),.2,1.35);
+  float fib=noise(vW*vec3(150.,50.,150.)+id*9.),fine=noise(vW*260.);
+  d*=(.9+.14*fib)*mix(.8,1.06,crust)*(.94+.12*noise(vW*9.));
+  base=ramp(d);
+  base=mix(base,base*vec3(.86,.8,.8)+vec3(.05,.035,.03),1.-crust);                      // the cut side: duller, greyer
+  base=mix(base,vec3(.9,.78,.66),smoothstep(.78,.95,fine)*.2*(1.-crust));               // a fleck of fat
+  base=mix(base,base*vec3(.5,.36,.26),smoothstep(.18,.03,gap)*smoothstep(.55,1.,d)*.5); // crisp browned rims
+  base=pow(base,vec3(2.2));
+  // each piece is a curled flake: its normal bends away from its middle and it is tipped its own way
+  N=normalize(N+vec3(-rv.x,.0,-rv.z)*1.1+(id.zxy-.5)*vec3(1.2,.3,1.2)+vec3(fib-.5,0.,fine-.5)*.3);
+  ao=mix(.62,1.,smoothstep(.0,.07,gap))*mix(.2,1.,smoothstep(.0,.012,th))*(.8+.2*crust);
+  float gl=smoothstep(.82,.95,noise(vW*200.+id*5.));spec=.04+.7*gl;shin=mix(16.,80.,gl);}
 void main(){
   if(uMat>5.5&&uMat<6.5){gl_FragColor=vec4(uBg*(1.25-.6*smoothstep(0.,5.,vW.y)),1.);return;}   // backdrop
   vec3 N=normalize(vN),V=normalize(uCam-vW);
@@ -342,9 +369,9 @@ void main(){
     float crust=smoothstep(-.1,.4,vNo.y);
     float d=uPar.x*(.9+.2*n)*mix(ratio,1.,crust);
     base=ramp(clamp(d,0.,1.35));
-    base=mix(base,mix(vec3(.95,.84,.78),vec3(.8,.55,.25),smoothstep(.2,.8,d)),smoothstep(.62,.85,m)*.5);
+    base=mix(base,mix(vec3(.95,.84,.78),vec3(.8,.55,.25),smoothstep(.2,.8,d)),smoothstep(.62,.85,m)*.25);
     base=mix(base,vec3(.06,.035,.025),smoothstep(.7,.92,m)*smoothstep(.6,1.,d)*crust*.6);
-    base=pow(base,vec3(2.2));spec=.45;shin=30.;
+    base=pow(base,vec3(2.2));spec=.12+.5*smoothstep(.8,.95,m);shin=40.;   // matte, a few greasy glints
   }else if(uMat<8.5){
     {                                                           // radiant face behind a fine diamond mesh
       vec2 g=vec2(vObj.z*.7,vObj.y*1.62)/.022;g=vec2(g.x+g.y,g.x-g.y)*.7071;
@@ -361,6 +388,8 @@ void main(){
     base*=.42;refl=.42;tint=vec3(.62,.64,.68);hdK=.12;envHeat=.12;burnSharp=.35;
     if(abs(vNo.y)>.9){float r=holeR(vObj.xz*uPar,uPar);if(openHole(r))discard;
       if(vNo.y<0.){base*=.25;refl*=.3;}else{float e=smoothstep(HOLE+.07,HOLE,r);base*=1.-.85*e;refl*=1.-.85*e;}}
+  }else if(uMat>11.5){                                        // heap of shavings
+    heap(base,N,spec,shin,ao);
   }else if(uMat<10.5){                                        // sump lining: darker with depth, glossy fat on the floor
     base*=mix(.06,.7,smoothstep(-.14,.06,vW.y));refl=vW.y<-.13?.14:.03;
   }else{                                                      // polished steel (blade): nearly all mirror, fine grind
@@ -523,18 +552,18 @@ const circ=(n,f)=>Array.from({length:n+1},(_,i)=>f(i/n));
 // bottom (the blade cuts on its way down); the spine runs level from the heel, then sweeps down to meet the edge in a
 // point at the free end. Cross-section: a flat-ground wedge, 1.8 mm at the spine and 0.9 mm at the shoulder of a 3 mm
 // edge bevel; a short tang at the heel goes into the clamp. Two meshes: the faces and the bevel (brighter grind).
-function knifeMeshes(){const body=[],bev=[],YE=-.034,YS=.032,BV=.012,n=14,cols=[];
-  for(let c=0;c<=n;c++){const z=BLADE_A+(BLADE_B-BLADE_A)*c/n,u=clamp((z-.2)/(BLADE_B-.2),0,1);
-    const ys=lerp(YS,YE+.002,Math.pow(u,1.6)),yb=Math.min(YE+BV,ys-.001),a=lerp(.0036,.0014,u),b=a*.5;
+function knifeMeshes(){const K=250*MM,body=[],bev=[],YE=-.034*K,YS=.032*K,BV=.012*K,n=14,cols=[];   // K: the blade is the same steel in mm on any cone
+  for(let c=0;c<=n;c++){const z=BLADE_A+(BLADE_B-BLADE_A)*c/n,u=clamp((z-.2*K)/(BLADE_B-.2*K),0,1);
+    const ys=lerp(YS,YE+.002*K,Math.pow(u,1.6)),yb=Math.min(YE+BV,ys-.001*K),a=lerp(.0036,.0014,u)*K,b=a*.5;
     cols.push([[-a,ys,z],[-b,yb,z],[0,YE,z],[b,yb,z],[a,ys,z]]);}
   for(let c=0;c<n;c++){const p=cols[c],q=cols[c+1];
     quad(body,p[0],q[0],q[1],p[1]);quad(body,p[3],q[3],q[4],p[4]);quad(body,p[4],q[4],q[0],p[0]);
     quad(bev,p[1],q[1],q[2],p[2]);quad(bev,p[2],q[2],q[3],p[3]);}
   const h=cols[0];quad(body,h[0],h[1],h[3],h[4]);quad(bev,h[1],h[2],h[2],h[3]);          // heel
-  const z0=BLADE_A,zt=z0-.06;quad(body,[-.0036,.012,zt],[-.0036,.012,z0],[-.0036,-.016,z0],[-.0036,-.016,zt]);  // tang
-  quad(body,[.0036,.012,z0],[.0036,.012,zt],[.0036,-.016,zt],[.0036,-.016,z0]);
+  const z0=BLADE_A,zt=z0-.06,t=.0036*K,t1=.012*K,t0=-.016*K;quad(body,[-t,t1,zt],[-t,t1,z0],[-t,t0,z0],[-t,t0,zt]);  // tang (into the clamp)
+  quad(body,[t,t1,z0],[t,t1,zt],[t,t0,zt],[t,t0,z0]);
   return [flat(body),flat(bev)];}
-let KNIFE=null;                                 // built on first draw (needs BLADE_A/B)
+let KNIFE=null;const IDX=xf(0,0,0);                                 // built on first draw (needs BLADE_A/B)
 const M={
   box:boxMesh(),slab:slabMesh(),
   sphere:lathe(circ(18,t=>{const p=(t-.5)*Math.PI;return [Math.cos(p),Math.sin(p)];}),28),
@@ -551,7 +580,11 @@ M.fs=mesh([-1,-1,0,0,0,0, 1,-1,0,0,0,0, 1,1,0,0,0,0, -1,1,0,0,0,0],[0,1,2,0,2,3]
 const NS=256,NH=96,Y0=0.31,Y1=1.9,DY=(Y1-Y0)/NH,RMIN=0.017,ROD=0.022,BURN_D=.955;
 const KA=Math.atan2(0.6,0.8),HA=Math.atan2(-0.30,-0.92);           // knife side, heater side
 const KD=[Math.cos(KA),Math.sin(KA)],HD=[Math.cos(HA),Math.sin(HA)];
-const PEN=0.08,MM=1/250;   // penetration: the meat x below a surface of doneness d is d e^(-x/PEN), PEN = 20 mm
+// Scale: one scene unit is 383 mm (MM = 1/383 per mm), so the fresh cone is a restaurant spit of about 35 kg of meat at
+// 1.05 g/cm^3: 609 mm of meat, 188 mm across at the foot and up to 308 mm near the top, on a machine to match. Every
+// length that belongs to the meat or the blade (penetration, slice thickness, depths, dead zones, the blade itself) is
+// set in real millimetres through MM; the machine, the burner's gap law and the picture keep their scene units.
+const MM=1/383,PEN=20*MM;   // penetration: the meat x below a surface of doneness d is d e^(-x/PEN), PEN = 20 mm
 const BG=[24/255,34/255,42/255],FLOORC=[.008,.0125,.017];
 const COS=new Float32Array(NS),SIN=new Float32Array(NS);
 for(let i=0;i<NS;i++){COS[i]=Math.cos(i/NS*TAU);SIN[i]=Math.sin(i/NS*TAU);}
@@ -568,17 +601,17 @@ const capRb=b=>RMIN+b*(RCAP-RMIN)/CK;
 // e = how sharp the edge is, from the angular second difference of the radius (a round cone or a flat face give ~0).
 // Shadowing: a cell that sits below the meat around it is hidden from the panel by the rim around it and browns slower.
 // Two depths, and the stronger factor wins:
-//  - wide, rel = r - the mean radius within 12 rings (about 50 mm) and 30 angular cells (about 60 mm) each way (the
+//  - wide, rel = r - the mean radius within about 50 mm (REL_J rings) and 60 mm (REL_I angular cells at a fresh cone's radius) each way (the
 //    window shrinks symmetrically at the cone's ends): face-wide recesses and bands.
-//      f = max(0.3, 1 + KREL (rel + 4.5 mm)) below -4.5 mm, KREL = 22 per unit (about 9 % per further mm)
-//  - narrow, reN = r - the chord between the cells d to either side, around the spit (d up to 10 cells, about 20 mm:
-//    flutes and valleys between ridges) and along it (up to 4 rings, about 16 mm: band edges and steps); a circle, a
+//      f = max(0.3, 1 + KREL (rel + 4.5 mm)) below -4.5 mm, KREL = 0.088 per mm (about 9 % per further mm)
+//  - narrow, reN = r - the chord between the cells d to either side, around the spit (d up to REL_NI cells, about 20 mm:
+//    flutes and valleys between ridges) and along it (up to REL_NJ rings, about 16 mm: band edges and steps); a circle, a
 //    flat face and a straight taper lie on or outside those chords, so they give 0.
 //      f = 1 - 0.33 (1 - e^(-x / 1.4 mm)), x = -reN - 2 mm: a valley gets up to a third slower, most of it by 4 mm
 // The dead zones sit just above the fresh cone's own bumps (over 20 fresh cones: wide down to -4.1 mm, narrow to -1.8 mm): a fresh,
 // smooth or flat surface is exactly 1.
 // MEASURED_SHADOW
-const KREL=22,REL_DEAD=4.5*MM,KN_A=.33,KN_L=1.4*MM,REL_NDEAD=2*MM,REL_J=12,REL_I=30,REL_NI=10,REL_NJ=4,relA=new Float32Array((NH+1)*NS),CHC=Float32Array.from({length:REL_NI+1},(_,d)=>Math.cos(d/NS*TAU));
+const KREL=.088/MM,REL_DEAD=4.5*MM,KN_A=.33,KN_L=1.4*MM,REL_NDEAD=2*MM,REL_J=Math.round(50*MM/DY),REL_I=Math.round(60*MM/(.33*TAU/NS)),REL_NI=Math.round(20*MM/(.33*TAU/NS)),REL_NJ=Math.round(16*MM/DY),relA=new Float32Array((NH+1)*NS),CHC=Float32Array.from({length:REL_NI+1},(_,d)=>Math.cos(d/NS*TAU));
 function ridges(){
   // box mean of the radius, angular pass (wrapping) then ring pass (clamped to the meat's rings)
   for(let j=1;j<NH;j++){const o=j*NS;let s=0;for(let d=-REL_I;d<=REL_I;d++)s+=rad[o+(d+NS)%NS];
@@ -593,8 +626,8 @@ function ridges(){
   for(const j of [0,NH])for(let i=0;i<NS;i++)rt[j*NS+i]=jit[j*NS+i];}
 // Beef served: the mass the blade has taken. A cell spans 2pi/NS of a ring DY high, so taking it from radius r0 to r1
 // removes (r0^2 - r1^2)/2 * 2pi/NS * DY of volume (only meat outside the rod counts, as in volume()); one scene unit is
-// 0.25 m (MM = 1/250 per mm), so a unit^3 is 15 625 cm^3, at 1.05 g/cm^3.
-const GPV=Math.PI/NS*DY*15625*1.05,meatG=r=>Math.max(0,r*r-ROD*ROD)*GPV;
+// 1/MM mm (see MM), so a unit^3 is (0.1/MM)^3 cm^3, at 1.05 g/cm^3.
+const GPV=Math.PI/NS*DY*Math.pow(.1/MM,3)*1.05,meatG=r=>Math.max(0,r*r-ROD*ROD)*GPV;
 let grams=0;
 // Score. A slice's doneness is volumetric: the meat x below a cell's surface (doneness d) is d e^(-x/PEN), so a slab
 // cut rem deep spans d .. d e^(-rem/PEN). Each served stroke is integrated over its removed volume (every cell, four
@@ -637,7 +670,7 @@ const RUN={level:0,auto:false,d3:false};
 // Döner 3000's customer satisfaction on a full run of this build, per level (0: free play at 10 RPM); a level's board
 // shows it until Döner 3000 has finished a run at that level here
 // (measured on full runs of this build, unattended, warped clock)
-const D3_BASELINE=[4889,2123,2790,4412,5673,7316,9778,12608,16034,20236,26242,47771];
+const D3_BASELINE=[7694,3574,4770,6455,9062,11941,15091,20304,25174,32329,41344,75712];   // measured on the 35 kg cone
 // the board: player runs per level (top 10) and Döner 3000's last finished run, under one key. Storage can be blocked
 // (file:// pages, private mode): then this session's runs are kept in memory only
 const STORE_KEY='doner3000.v1';let store=null;
@@ -682,21 +715,21 @@ function initMeat(){meatDirty=true;
     const e=Math.min(j,NH-j);prof*=e===1?.97:e===2?.99:1;   // only a slight shoulder: a deep one is a ledge the knife's line misses (it chars)
     for(let i=0;i<NS;i++){const a=i/NS*TAU,k=j*NS+i;
       const n=Math.sin(3*a+p[0]+y*5)+.6*Math.sin(5*a+p[1]-y*9)+.35*Math.sin(11*a+p[2]+y*21)+.25*Math.sin(17*a+p[3]-y*33);
-      rad[k]=(j===0||j===NH)?RMIN:prof*(1+.022*n);
+      rad[k]=(j===0||j===NH)?RMIN:prof*(1+.022*250*MM*n);   // bumps of a few mm (as on the 10 kg cone), not scaled with it
       don[k]=0;
       jit[k]=.82+.36*(.5+.5*Math.sin(7*a+p[1]+y*13)*Math.sin(4*a-p[2]+y*27));
     }}
   capT.fill(0);capB.fill(0);ridges();vol0=volume();
 }
 function resetAll(){wake();grams=0;SLICES.length=0;autoTemper=1;plan=null;if(!Number.isFinite(heatAct))heatAct=0;if(!Number.isFinite(omega))omega=0;Object.assign(HY,{streak:0,best:0,count:0,last:''});HY.list.length=0;lastCut=null;$('hype').innerHTML='';RV.list.length=0;RV.next=4;RV.lastText='';$('reviews').innerHTML='';if(RUN.level>0||D3.on)omega=d3Rpm()*TAU/60;   // a level starts at its speed
-  Object.assign(SC,{bandN:0,pts:0,sum:0,n:0,m:0,band:0,burnt:0,raw:0,el:0,shown:false});RUN.auto=ui.auto&&!D3.on;RUN.d3=D3.on;hideBoard();BOARD.final=false;Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,idle:0,mt:0,info:'',shown:null,shownT:null,eta5:null,Pl:null,done:0});LAT.N=0;initMeat();pieces=[];hf.fill(0);started=false;plan=null;lastCrisp=-1;roundLeft=0;finished=false;scrape=0;slice=null;sinceSlice=9;meatLeft=1;avgDone=0;untoast();$('slice').disabled=D3.on;refreshHud(true);}
+  Object.assign(SC,{bandN:0,pts:0,sum:0,n:0,m:0,band:0,burnt:0,raw:0,el:0,shown:false});RUN.auto=ui.auto&&!D3.on;RUN.d3=D3.on;hideBoard();BOARD.final=false;Object.assign(D3,{ph:0,lv:0,lit:false,round:0,cnt:0,idle:0,mt:0,info:'',shown:null,shownT:null,eta5:null,Pl:null,done:0});LAT.N=0;initMeat();pieces=[];pileReset();started=false;plan=null;lastCrisp=-1;roundLeft=0;finished=false;scrape=0;slice=null;sinceSlice=9;meatLeft=1;avgDone=0;untoast();$('slice').disabled=D3.on;refreshHud(true);}
 
 /* ---------- slicing ---------- */
 // The blade is a straight edge of finite length and height, drawn down one straight line a slice thickness
 // below the surface. On every simulation step it removes whatever meat lies beyond its plane on the rings it overlaps,
 // so spin speed, knife travel, slice thickness and blade size together shape the cut face: a flat facet when
 // the spit is still, a twisted one when it turns. Deeper meat is rawer, so the middle of a cut is the pinkest.
-const AP=.14,CUT=.62,RET=.22,BLADE_H=.075,BLADE_A=-.2,BLADE_B=.44,REACH=1.45;
+const AP=.14,CUT=.62,RET=.22,BLADE_H=18.75*MM,BLADE_A=-50*MM,BLADE_B=110*MM,REACH=1.45;   // blade: 160 mm edge, 19 mm high
 const knifeYAt=s=>lerp(Y1+.08,Y0-.06,ease(clamp((s.t-AP)/s.ct,0,1)));
 const FW=Math.round(NS/48);
 const cellAt=r0=>((Math.round((KA-r0)/TAU*NS)%NS)+NS)%NS;
@@ -782,17 +815,95 @@ function startSlice(manual){
   const cut=cutLine(thk,ct,T).p;                      // straight blade line, thk inside the meat at both ends (cutLine)
   slice={t:0,ct,thk,manual:!!manual,totD:0,totR:0,lastY:null,p:cut,next:NH-1,rem:0,d:0,wid:0,rings:0};
 }
-// Shavings drop into the tray under the knife; a height field makes them stack into a pile.
-const HG=30,HS=1.5/HG,hf=new Float32Array(HG*HG);
-const hfIdx=(x,z)=>clamp(Math.floor((z+.75)/HS),0,HG-1)*HG+clamp(Math.floor((x+.75)/HS),0,HG-1);
+// Shavings drop into the pan under the knife and build a heap whose volume is the beef served: every gram the blade
+// (or the end's scraping) takes adds 1/PILE_RHO cm^3 (loose shavings settle to about 0.8 g/cm^3) to a height field
+// (PG x PG cells of PS, square to the machine's body, over the deck and the floor round it), dropped round the landing
+// spot under the knife. The heap slides wherever it is steeper than its angle of repose (about 37-47 degrees, sticky
+// greasy shavings; a little different from spot to spot, so the mound is lumpy rather than a clean cone), so it grows as a mound in the pan under
+// the knife and spreads over the deck. Nothing rests on the deck's very edge: what reaches it falls off and lands on
+// the floor a few cm out (PILE_THROW cells), where a second mound grows, its top kept a few cm below the deck so the
+// deck edge stays in view between the two. Near the spit and under the knife's lowest pass the heap stays low, and it
+// keeps off the burner housing, the drive boss and the lift column: what would rise higher runs off to the lowest side. Nothing
+// is capped away or dropped: its volume always equals grams / PILE_RHO. The few hundred most recent falling pieces
+// are drawn on top of it.
+const PILE_RHO=.8,PILE_TAN=.9,PILE_KEEP=.4,PILE_KCAP=.27,PILE_DECK=.058,PILE_FLOOR=-.22,PILE_FCAP=.19,PILE_THROW=3,
+  PG=100,PS=4/PG,CM3U=Math.pow(.1/MM,3);
+const pileW2=(d,w)=>[HD[0]*d-HD[1]*w,HD[1]*d+HD[0]*w];   // body frame (d towards the burner, w across) to world, as PL
+const hf=new Float32Array(PG*PG),pileOK=new Uint8Array(PG*PG),pileB=new Float64Array(PG*PG),pileMax=new Float32Array(PG*PG),
+  pileSpill=new Int32Array(PG*PG).fill(-1),pileTan=new Float32Array(PG*PG),pileLump=new Float32Array((PG+1)*(PG+1));
+let pileG=0,pileV=0,pileDW=0,pileDW2=0,pileW=0,pileDirty=true,pileT=0;
+{const rc=[KD[0]*.2-KD[1]*-.8,KD[1]*.2+KD[0]*-.8],deck=new Uint8Array(PG*PG),sm=(x,z,f)=>.5+.25*Math.sin(x*f*1.7+z*f*.6+1.3)*Math.sin(z*f*1.3-x*f*.4+.4)+.25*Math.sin(x*f*3.1-z*f*2.3+2.1)*Math.sin(z*f*2.9+x*f*1.9);
+  for(let iz=0;iz<PG;iz++)for(let ix=0;ix<PG;ix++){const k=iz*PG+ix,d=-2+(ix+.5)*PS,w=-2+(iz+.5)*PS;deck[k]=d>-.8&&d<1.2&&Math.abs(w)<.84?1:0;}
+  for(let iz=0;iz<PG;iz++)for(let ix=0;ix<PG;ix++){const k=iz*PG+ix,d=-2+(ix+.5)*PS,w=-2+(iz+.5)*PS,P=pileW2(d,w),x=P[0],z=P[1],r=Math.hypot(x,z);
+    const body=deck[k];pileB[k]=body?PILE_DECK:PILE_FLOOR;
+    let nearDeck=false;if(!body)for(let a=-1;a<=1;a++)for(let c=-1;c<=1;c++){const X=ix+a,Z=iz+c;if(X>=0&&Z>=0&&X<PG&&Z<PG&&deck[Z*PG+X])nearDeck=true;}
+    // not the burner housing, the drive boss, the lift column, nor the floor right against the deck (a gap stays open)
+    pileOK[k]=!(body&&d>.8)&&!nearDeck&&r>.17&&Math.hypot(x-rc[0],z-rc[1])>.16?1:0;
+    const knife=Math.abs(wrap(Math.atan2(z,x)-KA))<.6&&r<.72;
+    pileMax[k]=(body?(r<PILE_KEEP||knife?PILE_KCAP:1e9):PILE_FLOOR+PILE_FCAP)+(sm(x,z,4)-.5)*.06;   // the caps wander a little
+    pileTan[k]=PILE_TAN*(.82+.36*sm(x+3,z-1,11));}
+  for(let k=0;k<PG*PG;k++){if(!pileOK[k])continue;const x=k%PG,z=(k/PG)|0;
+    if(deck[k])for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){const X=x+a,Z=z+b;if(X<0||Z<0||X>=PG||Z>=PG||deck[Z*PG+X])continue;   // a deck edge cell: where what falls off lands
+      const LX=x+a*PILE_THROW,LZ=z+b*PILE_THROW;if(LX>=0&&LZ>=0&&LX<PG&&LZ<PG&&pileOK[LZ*PG+LX]){pileSpill[k]=LZ*PG+LX;break;}}}
+  for(let z=0;z<=PG;z++)for(let x=0;x<=PG;x++)pileLump[z*(PG+1)+x]=sm(x*.37,z*.37,1)-.5+.6*(Math.random()-.5);}   // lumps for the surface
+const hfIdx=(x,z)=>{const d=x*HD[0]+z*HD[1],w=-x*HD[1]+z*HD[0];return clamp(Math.floor((w+2)/PS),0,PG-1)*PG+clamp(Math.floor((d+2)/PS),0,PG-1);};
+function pileDrop(dv){   // dv units^3, dropped round a spot under the knife
+  const a=KA+gauss()*.3,rr=.42+Math.abs(gauss())*.1,cx=rr*Math.cos(a),cz=rr*Math.sin(a),c=hfIdx(cx,cz),ix=c%PG,iz=(c/PG)|0;
+  let W=0;const sp=[];for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++){const x=ix+dx,z=iz+dz;if(x<0||z<0||x>=PG||z>=PG||!pileOK[z*PG+x])continue;const w=Math.exp(-(dx*dx+dz*dz)/3);sp.push([z*PG+x,w]);W+=w;}
+  if(!W)return false;for(const [k,w] of sp)hf[k]+=dv*w/W/(PS*PS);return true;}
+const PAIRS=[[1,0,1],[0,1,1],[1,1,Math.SQRT2],[-1,1,Math.SQRT2]];
+function pileSettle(maxPasses,budget){   // slide until no step between neighbours (diagonals too) is steeper than the local repose;
+  // only over the box round the heap, and for at most budget ms (the rest of the slide carries on next frame)
+  let x0=PG,x1=-1,z0=PG,z1=-1;for(let k=0;k<PG*PG;k++)if(hf[k]>0){const x=k%PG,z=(k/PG)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(z<z0)z0=z;if(z>z1)z1=z;}
+  if(x1<0)return true;const M=PILE_THROW+1;x0=Math.max(0,x0-M);x1=Math.min(PG-1,x1+M);z0=Math.max(0,z0-M);z1=Math.min(PG-1,z1+M);const t0=performance.now();
+  for(let n=0;n<maxPasses;n++){let moved=0;
+    for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){const k=z*PG+x;if(!pileOK[k])continue;const hk=pileB[k]+hf[k];
+      if(hf[k]>0&&pileSpill[k]>=0){const m=hf[k];hf[k]=0;hf[pileSpill[k]]+=m;moved=Math.max(moved,m);continue;}   // off the deck edge, onto the floor
+      if(hk>pileMax[k]&&hf[k]>0){let q=-1,lo=hk;   // above its cap: the excess runs off to the lowest neighbour
+        for(let b=Math.max(z-1,0);b<=Math.min(z+1,PG-1);b++)for(let a=Math.max(x-1,0);a<=Math.min(x+1,PG-1);a++){const c=b*PG+a;if(c===k||!pileOK[c]||pileB[c]!==pileB[k])continue;const t=pileB[c]+hf[c];if(t<lo){lo=t;q=c;}}
+        if(q>=0){const m=Math.min(hf[k],hk-pileMax[k],(hk-lo)*.5);hf[k]-=m;hf[q]+=m;moved=Math.max(moved,m);}}
+      for(const [a,b,L] of PAIRS){const X=x+a,Z=z+b;if(X<0||X>=PG||Z>=PG)continue;const q=Z*PG+X;if(!pileOK[q]||pileB[q]!==pileB[k])continue;
+        const S=PS*L*(pileTan[k]+pileTan[q])*.5,e=pileB[k]+hf[k]-pileB[q]-hf[q];
+        if(e>S&&hf[k]>0){const m=Math.min(hf[k],(e-S)*.45);hf[k]-=m;hf[q]+=m;moved=Math.max(moved,m);}
+        else if(-e>S&&hf[q]>0){const m=Math.min(hf[q],(-e-S)*.45);hf[q]-=m;hf[k]+=m;moved=Math.max(moved,m);}}}
+    if(moved<2e-5)return true;if(performance.now()-t0>budget)return false;}
+  return false;}
+function pileStep(dt){
+  if(grams>pileG+1e-6){const dv=(grams-pileG)/PILE_RHO/CM3U;const n=Math.max(1,Math.min(8,Math.ceil(dv/2e-4)));let ok=0;
+    for(let i=0;i<n;i++)if(pileDrop(dv/n))ok++;if(ok){pileV+=dv*ok/n;pileG=grams;pileDirty=true;}}}
+// the slide and the mesh run on the frame clock, ten times a second whatever the speed: the heap's shape is display only
+let pileMoving=false,pileShown=true;
+function pileTick(dt){if(pileDirty){pileDirty=false;pileMoving=true;}
+  if(pileMoving){pileMoving=!pileSettle(80,2);pileShown=false;}
+  if((pileT-=dt)<=0&&!pileShown){pileT=.1;pileShown=true;pileMesh();}}
+const pileH=(x,z)=>{const k=hfIdx(x,z);return pileB[k]-PILE_DECK+hf[k];};   // the heap's top above the deck
+// two surfaces, one over the deck's cells and one over the floor's, so nothing spans the drop at the deck's edge.
+// A vertex's height is the mean of its own layer's cells round it plus a lump that grows with the heap's depth there;
+// its normal's length carries that depth (1 + 10 depth) for the shading; the bare cells next to the heap get a skirt
+// just above what they lie on, shaded as the heap's contact shadow
+let PILE=null;const PV=(PG+1)*(PG+1),pileBuf=new Float32Array(PV*2*6),pileIdx=new Uint16Array(PG*PG*2*6);
+function pileMesh(){
+  if(!PILE){PILE={vbo:gl.createBuffer(),ibo:gl.createBuffer(),count:0};gl.bindBuffer(gl.ARRAY_BUFFER,PILE.vbo);gl.bufferData(gl.ARRAY_BUFFER,pileBuf,gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,PILE.ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,pileIdx,gl.DYNAMIC_DRAW);}
+  const H=new Float32Array(PV),T=new Float32Array(PV);let o=0,ni=0;
+  for(const B of [PILE_DECK,PILE_FLOOR]){const L=B===PILE_DECK?0:PV;
+    for(let z=0;z<=PG;z++)for(let x=0;x<=PG;x++){let s=0,n=0,c=0;
+      for(const [a,b] of [[x-1,z-1],[x,z-1],[x-1,z],[x,z]]){if(a<0||b<0||a>=PG||b>=PG)continue;const k=b*PG+a;if(pileB[k]!==B||!pileOK[k])continue;s+=hf[k];n++;if(hf[k]>1e-5)c++;}
+      const v=z*(PG+1)+x,t=n?s/n:0;T[v]=t;H[v]=c?B+t+pileLump[v]*.045*Math.min(1,t/.05)-.006*(n-c)/n:B+.0025;}
+    for(let z=0;z<=PG;z++)for(let x=0;x<=PG;x++){const v=z*(PG+1)+x,h=H[v],hx0=H[z*(PG+1)+Math.max(x-1,0)],hx1=H[z*(PG+1)+Math.min(x+1,PG)],
+        hz0=H[Math.max(z-1,0)*(PG+1)+x],hz1=H[Math.min(z+1,PG)*(PG+1)+x];let nx=-(hx1-hx0)/(2*PS),nz=-(hz1-hz0)/(2*PS),l=Math.hypot(nx,1,nz)/(1+10*T[v]);
+      const P=pileW2(-2+x*PS,-2+z*PS),N=pileW2(nx,nz);pileBuf[o++]=P[0];pileBuf[o++]=h;pileBuf[o++]=P[1];pileBuf[o++]=N[0]/l;pileBuf[o++]=1/l;pileBuf[o++]=N[1]/l;}
+    for(let z=0;z<PG;z++)for(let x=0;x<PG;x++){const k=z*PG+x;if(pileB[k]!==B||!pileOK[k])continue;let any=false;
+      for(let b=Math.max(z-1,0);b<=Math.min(z+1,PG-1)&&!any;b++)for(let a=Math.max(x-1,0);a<=Math.min(x+1,PG-1);a++){const q=b*PG+a;if(pileB[q]===B&&hf[q]>1e-5){any=true;break;}}
+      if(!any)continue;const p=L+z*(PG+1)+x,q=p+PG+1;pileIdx[ni++]=p;pileIdx[ni++]=q;pileIdx[ni++]=p+1;pileIdx[ni++]=p+1;pileIdx[ni++]=q;pileIdx[ni++]=q+1;}}
+  PILE.count=ni;
+  gl.bindBuffer(gl.ARRAY_BUFFER,PILE.vbo);gl.bufferSubData(gl.ARRAY_BUFFER,0,pileBuf);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,PILE.ibo);gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,0,pileIdx.subarray(0,ni));}
+function pileReset(){hf.fill(0);pileG=pileV=pileDW=pileDW2=pileW=0;pileDirty=true;}
 const gauss=()=>(Math.random()+Math.random()+Math.random()-1.5)*1.15;
 function spawnPiece(y,r,done,thick,width,delay,dep=thick){   // dep: the depth the piece was cut from
-  let best=null;
-  for(let c=0;c<4;c++){const a=KA+gauss()*.5,rr=rnd(.37,.54),x=rr*Math.cos(a),z=rr*Math.sin(a),h=hf[hfIdx(x,z)];if(!best||h<best.h)best={x,z,h};}
-  const amt=.003+thick*.11;
-  for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++){const x=best.x+dx*HS,z=best.z+dz*HS;if(Math.hypot(x,z)>.6)continue;
-    const k=hfIdx(x,z);hf[k]=Math.min(.34,hf[k]+amt*Math.exp(-(dx*dx+dz*dz)/2.2));}
-  const target=[best.x,.062+best.h+thick*.5,best.z];
+  const a=KA+gauss()*.35,rr=PILE_KEEP+.05+Math.abs(gauss())*.12,best={x:rr*Math.cos(a),z:rr*Math.sin(a)};best.h=pileH(best.x,best.z);   // lands on the heap
+  const target=[best.x,PILE_DECK+.004+best.h+thick*.5,best.z];
   const p0=[KD[0]*(r+.02),y,KD[1]*(r+.02)],g=-9,T=Math.sqrt(2*Math.max(y-target[1],.05)/9)*rnd(1.02,1.15);
   const v0=[(target[0]-p0[0])/T,(target[1]-p0[1])/T-.5*g*T,(target[2]-p0[2])/T];
   pieces.push({p0,v0,T,g,t:-delay,land:0,rot0:[0,KA+Math.PI/2,Math.PI/2],spin:[rnd(-4,4),rnd(-3,3),rnd(-5,5)],
@@ -836,17 +947,20 @@ function stepSlice(dt){
         const j=clamp(Math.round((ky-Y0)/DY),s.jb||1,s.jt||NH-1);spawnPiece(Math.min(ky+BLADE_H/2,ringY(j)+.02),clamp(s.p[j],.05,.6),s.d/s.rem,s.thk,clamp(s.wid,.06,.2),0,s.rem/Math.max(1,s.nc));}
       s.rem=0;s.nc=0;s.d=0;s.wid=0;s.rings=0;}}
   if(s.t>=AP+ce+RET){
-    // what the blade really took: the rings it removed meat from (over 0.2 mm beyond its plane) and, per ring, how far
-    // the meat stood beyond the plane. fraction = those rings over the meat's rings; thickness = their min and max
+    // what the blade really took: per ring, how far the meat stood beyond the plane (a ring counts as cut if it lost
+    // over 0.2 mm anywhere). fraction = the share of the meat's height the stroke ran over (its rings jb..jt against the
+    // rings that hold meat): every full-height stroke, manual or Döner 3000, counts 1.00, however much of the face a
+    // corner or a hollow left untouched; a partial stroke counts its share. thicknessMin / Max: the cut rings' extremes
     // thicknessBottom / Top: the mean depth over the lowest and highest CUT_END of the rings the blade took meat from
     // (depths where the blade met each ring head-on; a ring counts as cut if it lost meat anywhere)
     let rc=0,tMin=99,tMax=0,tT=0,tB=0;const cj=[];for(let j=1;j<NH;j++){const t=s.deph[j]/MM;if(s.dep[j]/MM>.2){rc++;cj.push(t);tMin=Math.min(tMin,t);tMax=Math.max(tMax,t);}}
     if(rc){const K=Math.max(1,Math.round(rc*CUT_END));for(let k=0;k<K;k++){tB+=cj[k]/K;tT+=cj[rc-1-k]/K;}}
     if(!rc)tMin=tMax=0;
-    if(s.vm>0){lastCrisp=s.vd/s.vm;s.vq=s.vm*sliceSuccess(lastCrisp,s.vu/s.vm,s.vo/s.vm);const n=clamp(rc/Math.max(1,s.mhi-s.mlo+1),0,1);   // a stroke that took meat on every ring is 1
+    if(s.vm>0&&!(s.line&&s.vm<D3_SERVE)){lastCrisp=s.vd/s.vm;   // a Döner 3000 stroke that took under D3_SERVE g is not served: weighed in, as scrapings
+      s.vq=s.vm*sliceSuccess(lastCrisp,s.vu/s.vm,s.vo/s.vm);const n=clamp((Math.min(s.jt||NH-1,s.mhi)-Math.max(s.jb||1,s.mlo)+1)/Math.max(1,s.mhi-s.mlo+1),0,1);   // a full-height stroke is 1
       const pts=10*n*s.vq/s.vm*speedMul(s.rpm);   // the multiplier scales losses too (positive-only: Math.max(0, ...))
-      const thkTxt=tMin.toFixed(1)+'–'+tMax.toFixed(1)+' mm';
-      if(D3.on)D3.thkTxt=thkTxt;else $('oThk').textContent=ui.thk+' mm · last cut '+thkTxt;
+      const thkTxt=tT.toFixed(1)+' → '+tB.toFixed(1)+' mm';   // top → bottom, the hook's thicknessTop / thicknessBottom
+      if(D3.on)D3.thkTxt=thkTxt;else $('oThk').textContent='last cut '+thkTxt+' · set '+ui.thk+' mm';
       if(s.line){const hw=Math.PI/LAT.N;let dv=0;     // Döner 3000 self-check: the face's rings the stroke cut lie on its line
         for(let j=s.jlo;j<=s.jhi;j++){let mx=0;for(let i=0;i<NS;i++){const r=rad[j*NS+i];if(r<=RMIN+1e-4)continue;const d=latDev(i/NS*TAU,j,s.m);if(Math.abs(d)<=hw)mx=Math.max(mx,r*Math.cos(d));}
           const p=Math.max(RMIN,s.line.a+s.line.b*ringY(j));if(mx>RMIN+1e-3&&p>RMIN+1e-3&&mx>p-.5*MM)dv=Math.max(dv,Math.abs(mx-p));}
@@ -854,6 +968,7 @@ function stepSlice(dt){
       }
       // one record per stroke, for anyone checking the arithmetic: points = 10 x success x fraction x multiplier, and
       // success = q(doneness) - 1.5 (under + over), the rule in the Score comment
+      pileDW+=s.vd;pileW+=s.vm;if(s.vm>0)pileDW2+=s.vd*s.vd/s.vm;
       SLICES.push({doneness:100*lastCrisp,success:s.vq/s.vm,fraction:n,multiplier:speedMul(s.rpm),points:pts,thicknessTop:tT,thicknessBottom:tB,thicknessMin:tMin,thicknessMax:tMax,grams:s.vm,under:s.vu/s.vm,over:s.vo/s.vm});
       SC.pts+=pts;SC.sum+=n*s.vq/s.vm;SC.n+=n;if(inBand(lastCrisp))SC.bandN=(SC.bandN||0)+n;reviewSlice(s.vd/s.vm,s.vq/s.vm,s.thk/MM,n);hypeCut(s.vd/s.vm,s.manual);SC.m+=s.vm;SC.band+=s.vband;SC.burnt+=s.vburnt;SC.raw+=s.vraw;}
     slice=null;sinceSlice=0;meatLeft=volume()/vol0;ridges();
@@ -929,8 +1044,9 @@ const D3_DMIN=1.5*MM,D3_DMAX=5.5*MM,D3_DDIFF=1.9*MM;   // cut depth range; its t
 // D3_ALT_RPM: from this spin up a round cuts every other face (see the coast phase); below it, every face. At low spin
 // a round's fixed cost (the burner-off coast, about 1.5 turns) is long, and half-rounds would double it.
 // D3_GMIN: a face whose cut would take less than this many grams is not served: it is left for its next turn, so its
-// meat goes with that cut (the last scrapings off the rod are still weighed in at the end).
-const D3_ALT_RPM=6,D3_GMIN=5;
+// meat goes with that cut (the last scrapings off the rod are still weighed in at the end). 8 g on the 35 kg cone: the
+// prediction can run a few grams over what the blade then takes, and no real slice should come off under 5 g.
+const D3_ALT_RPM=6,D3_GMIN=8,D3_SERVE=5;   // D3_SERVE: what a stroke really took must reach it to count as a served slice
 const d3Alt=()=>d3Rpm()>=D3_ALT_RPM;
 // AUTO_MIN: the least any ring of an Auto-slice line cut loses
 const AUTO_MIN=1.5*MM;
@@ -1001,7 +1117,7 @@ function latStroke(m,An,t0,thk,jb,jt){const p=new Float32Array(NH+1).fill(9);
 function latPass(dt){const w=Math.abs(omega);if(w<.05)return null;
   for(let m=0;m<LAT.N;m++){const e=wrap(rot-m*TAU/LAT.N);if(e>=0&&e<w*dt+1e-4)return {m,t0:e/w};}return null;}
 function d3Set(rpm,heat,thk,auto){setSpin(rpm);setHeat(heat);ctl.thk(thk);
-  if(D3.on&&D3.thkTxt&&$('oThk').textContent!==D3.thkTxt)$('oThk').textContent=D3.thkTxt;   // the last cut's real min-max depth
+  if(D3.on&&D3.thkTxt&&$('oThk').textContent!==D3.thkTxt)$('oThk').textContent=D3.thkTxt;   // the last cut's real top → bottom depth
   if(ui.auto!==auto){ui.auto=auto;$('auto').checked=auto;}}
 function d3Step(dt){
   if(!D3.on)return;
@@ -1011,7 +1127,7 @@ function d3Step(dt){
     // a plan with a non-finite chord is refused: the meat stays as it is and the mode waits, saying so
     if(!Pl.every(A=>A.every(Number.isFinite))){const w='Döner 3000 is waiting: its carving plan came out invalid';D3.info='';if(D3.shown!==w){D3.shown=w;D3.shownT=performance.now();$('d3kInfo').textContent=w;}return;}
     D3.Pl=Pl;D3.st=null;
-    const P0=D3.Pl[0];D3.thkTxt=Math.min(P0.top,P0.bot).toFixed(1)+'–'+Math.max(P0.top,P0.bot).toFixed(1)+' mm';}   // planned, until a cut reports what it really took
+    const P0=D3.Pl[0];if(!SLICES.length)D3.thkTxt=P0.top.toFixed(1)+' → '+P0.bot.toFixed(1)+' mm';}   // top → bottom as planned (before the first cut; then always the last cut), until a cut reports what it really took
   if(D3.ph<2&&(D3.mt-=dt)<=0){D3.mt=.1;                     // the round's readout: all N planned cuts together
     // the readout and the aim count only the faces the next round cuts (every other one with D3_ALT_RPM); left: what
     // all faces still have to give
@@ -1079,14 +1195,14 @@ function d3Step(dt){
 // factor 0.04. Hot air rising off the seared sides and conduction from them cook the rim band: a term that falls off as
 // exp(-(R - r)/2.5 cm) inside the rim R at 0.3 of the side rate of the rim, M(R). Heat soaking through the meat browns
 // the whole face slowly: 0.022 of a fresh cone's turn-mean rate. The underside gets the same, without the direct part.
-//   d' = 0.34 H^1.3 KR [0.022 M(0.33) + 0.02 c^1.5 S(g) + 0.3 M(R) EY e^(-(R - r)/0.025)] (1 - d/1.4)
+//   d' = 0.34 H^1.3 KR [0.022 M(0.33) + 0.02 c^1.5 S(g) + 0.3 M(R) EY e^(-(R - r)/25 mm)] (1 - d/1.4)
 const M33=Mr(.33);
 function capCook(hp,ca,sa){
   for(const [F,j] of [[capT,NH-1],[capB,1]]){const top=F===capT,o=j*NS,ey=EY[j];
     for(let i=0;i<NS;i++){const R=rad[o+i];if(R<=RMIN+1e-4)continue;
       const c=COS[i]*ca-SIN[i]*sa,cr=hp*.3*Mr(R)*ey,base=hp*.022*M33;
       for(let b=0;b<=CK;b++){const r=capRb(b);if(r>R+(RCAP-RMIN)/CK)break;const k=b*NS+i,d=F[k];
-        let v=base+cr*Math.exp(-Math.max(0,R-r)/.025);
+        let v=base+cr*Math.exp(-Math.max(0,R-r)/(25*MM));
         if(top&&c>0){const g=BURN_D-r*c;const q=1+g*g*iLP2;v+=hp*.02*c*Math.sqrt(c)/(q*Math.sqrt(q));}
         F[k]=Math.min(1.4,d+v*(1-d/1.4));}}}}
 function facingCell(ang){return ((Math.round((ang-rot)/TAU*NS)%NS)+NS)%NS;}
@@ -1162,6 +1278,7 @@ function sim(dt){
     avgDone=sw?sd/sw:0;meatLeft=finished?0:volume()/vol0;}
   steamLvl+=((finished?0:heatAct*(.15+Math.min(avgDone,1)))-steamLvl)*damp(1.5,dt);simT+=dt;
   if((smokeT-=dt)<=0){smokeStep(.1-smokeT);smokeT=.1;}
+  pileStep(dt);
 }
 
 /* ---------- dynamic meat mesh ---------- */
@@ -1380,6 +1497,8 @@ function scene(PA,PB,VP,eye,hcol,elem,kp){
     B(d+.026,-.3425,y,.042,.085,.405);B(d+.016,-.13,y,.022,.09,.14,DK);           // deep-section arm, blade carrier
     {KNIFE=KNIFE||knifeMeshes();const q=KT(d,0),X=xf(q[0],y,q[1],0,KA,0);dr(KNIFE[0],X,[C.steel,1,1,11]);dr(KNIFE[1],X,[C.edge,1,1,11]);}}  // blade
   // shavings
+  if(PILE&&pileV>0&&PILE.count){const mu=pileW?pileDW/pileW:avgDone;   // the heap: the served doneness, mean and spread
+    draw(PILE,IDX,ZERO,.08,40,ZERO,12,[clamp(mu,0,1.35),pileW?Math.sqrt(Math.max(0,pileDW2/pileW-mu*mu)):.05]);}
   for(const p of pieces)if(p.X)draw(M.slab,p.X,ZERO,.45,30,ZERO,7,p.par);
   // meat
   common(PB,VP,eye,hcol);
@@ -1523,7 +1642,6 @@ const rpick=a=>a[Math.floor(Math.random()*a.length)];
 function reviewSlice(d,succ,thkMM,n){
   const bad=d<.7||d>1.1;                               // a raw or burnt slice always gets its review
   if(paused||(!bad&&(SC.el<6||SC.n<RV.next)))return;RV.next=SC.n+3+Math.random()*3;
-  const box=$('reviews');if(box.children.length>=3){if(!bad)return;box.firstChild.remove();}
   // stars from the slice's mean doneness alone (the "Last slice" readout): the 95-99 % band is 5, then by distance
   // from it: 4 within 92-102, 3 within 85-106, 2 within 70-110, 1 raw or burnt. Then the comment fits the stars
   const p=d*100,stars=inBand(d)?5:p>=92&&p<=102?4:p>=85&&p<=106?3:p>=70&&p<=110?2:1,fast=speedMul(Math.abs(omega)*60/TAU)>=4;
@@ -1536,7 +1654,11 @@ function reviewSlice(d,succ,thkMM,n){
   const el=document.createElement('div');el.className='rv';
   el.innerHTML='<header><span class="av" style="background:hsl('+Math.floor(Math.random()*360)+',55%,68%)">'+name[0]+'</span><b>'+name+'</b><small>just now</small></header>'+
     '<div class="st" aria-label="'+stars+' of 5 stars">'+'★'.repeat(stars)+'<s>'+'★'.repeat(5-stars)+'</s></div><p></p>';
-  el.querySelector('p').textContent=text;box.appendChild(el);
+  // every review is recorded (__reviews); the cards are shown at most one per 1.5 s (real time) and three at once, a raw or
+  // burnt one always (it pushes the oldest out)
+  el.querySelector('p').textContent=text;const now=performance.now(),box=$('reviews');
+  if(!bad&&(now-(RV.shownT||-1e9)<1500||box.children.length>=3))return;if(box.children.length>=3)box.firstChild.remove();RV.shownT=now;
+  box.appendChild(el);
   setTimeout(()=>el.classList.add('out'),4300);setTimeout(()=>el.remove(),5000);}
 // Insane hype: the player's own cut (manual or Space) scoring 90-100 (100 q of its mean doneness, the "Last slice"
 // figure) calls out; consecutive ones build a streak, a miss ends it. Feedback only: no satisfaction is added
@@ -1549,6 +1671,7 @@ function hypeCut(d,manual){const cs=100*Math.max(0,quality(d));lastCut=cs;
   let t=rpick(HYPE);if(t===HY.last)t=HYPE[(HYPE.indexOf(t)+1)%HYPE.length];HY.last=t;
   if(HY.streak>=5)t=t.replace(/!+$/,'')+'!!!';
   HY.list.push({text:t,cutScore:cs,streak:HY.streak,slice:+SC.n.toFixed(1)});
+  const now=performance.now();if(now-(HY.shownT||-1e9)<800)return;HY.shownT=now;   // shown at most every 0.8 s (real); all are recorded
   const box=$('hype');box.innerHTML='';const b=document.createElement('b');b.textContent=t;b.style.fontSize=HY.streak>1?'calc(1em + '+Math.min(HY.streak-1,5)*3+'px)':'';box.appendChild(b);
   if(HY.streak>1){const sm=document.createElement('small');sm.textContent='×'+HY.streak+' STREAK'+(HY.streak>=5?' · UNSTOPPABLE':HY.streak>=3?' · ON FIRE':'');box.appendChild(sm);}
   clearTimeout(HY.tm);HY.tm=setTimeout(()=>{box.innerHTML='';},1250);
@@ -1618,7 +1741,16 @@ $('d3k').addEventListener('change',e=>{wake();D3.on=e.target.checked;if(D3.on){D
 $('snd').addEventListener('change',e=>{ui.snd=e.target.checked;
   if(ui.snd){if(!ac&&!audioInit()){e.target.checked=false;ui.snd=false;toast('Sound is not supported in this browser.');return;}ac.resume();}});
 $('pause').addEventListener('click',()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';if(paused)toast('Paused',true);else if(!finished)untoast();});
-$('reset').addEventListener('click',resetAll);
+$('reset').addEventListener('click',()=>{resetAll();setSpeed(1);});
+// Speed: simulated time runs SPEED x real time. The simulation keeps its fixed steps (1/90 s, shorter while the blade
+// cuts) and only takes more of them per frame, so every result is the same at any speed. A frame stops stepping after
+// about 9 ms (it always keeps up with 1x; the heap's slide gets 2 ms more, drawing the rest): the effective factor, window.__speed, then drops instead of the frame rate.
+let SPEED=1,speedEff=1,simAcc=0;
+function setSpeed(n){n=clamp(Math.round(+n)||1,1,64);SPEED=speedEff=n;const el=$('speed');
+  if(![...el.options].some(o=>+o.value===n)){const o=document.createElement('option');o.value=String(n);o.textContent=n+'×';el.appendChild(o);}
+  el.value=String(n);}
+$('speed').addEventListener('change',e=>{setSpeed(e.target.value);e.target.blur();});
+window.__setSpeed=setSpeed;Object.defineProperty(window,'__speed',{get:()=>+speedEff.toFixed(2),configurable:true});
 // keys work wherever focus is (a clicked button or toggle must not swallow Space); sliders keep their arrow keys
 // phone: the settings sheet (the side panel, moved by CSS) opens from the burger; tapping outside, its close button
 // or Escape closes it. On a wide screen the panel is always there and none of this shows.
@@ -1655,9 +1787,13 @@ function frame(now){
   const dt=Math.min((now-last)/1000,.05);last=now;
   // sim substeps of 1/90 s; while the blade cuts, short enough that the spit turns at most 1.2 degrees in one (50 RPM:
   // 1/250 s), so a cut swept across rings in one substep cannot step around the cone
-  if(!paused){let left=dt;while(left>1e-5){const s=Math.min(left,slice?Math.min(1/90,.021/Math.max(Math.abs(omega),.1)):1/90);sim(s);left-=s;}}
+  if(!paused&&dt>0){simAcc+=dt*SPEED;const t0=performance.now();let done=0;
+    for(;;){const s=slice?Math.min(1/90,.021/Math.max(Math.abs(omega),.1)):1/90;if(simAcc<s)break;
+      if(done>=dt&&performance.now()-t0>9){simAcc=0;break;}    // out of time this frame: drop the rest, not the frame
+      sim(s);simAcc-=s;done+=s;}
+    speedEff+=(done/dt-speedEff)*Math.min(1,dt*3);}
   const k=damp(9,dt);cam.yaw+=(cam.ty-cam.yaw)*k;cam.pitch+=(cam.tp-cam.pitch)*k;cam.dist+=(cam.td-cam.dist)*k;
-  audioStep(dt);
+  audioStep(dt);pileTick(dt);
   render();
   hudT-=dt;if(hudT<=0){hudT=.1;refreshHud();}
 }

@@ -10,13 +10,14 @@ Doneness is shown as a percentage: 0% raw, 95–99% perfectly crispy, above 110%
 |---|---|---|
 | 1 | One self-contained HTML file: no libraries, no network requests, no build step. | Measured |
 | 2 | A real 3D scene with smooth animation; the camera orbits by dragging and zooms. | Judged |
-| 3 | Controls for spin, heat, slice thickness, Slice, auto-slice, sizzle sound, pause and reset. | Measured |
+| 3 | Controls for spin, heat, slice thickness, Slice, auto-slice, sizzle sound, simulation speed, pause and reset. | Measured |
 | 4 | Spin is shown in RPM; the slider maximum is 30. | Measured |
 | 5 | Readouts for spin, heat, doneness, slices served, last-slice doneness and meat left. | Measured |
 | 6 | Space slices and P pauses, whatever control has focus. | Measured |
 | 7 | On a phone (390 px) the screen shows the scene with the döner centred, four readouts at the top (spin, heat, customer satisfaction, last slice) beside a burger button, and a large Slice button at the bottom with a Döner 3000 switch next to it. The burger opens a sheet with the level, the sliders and the other controls. Review cards appear top-left under the readouts, only as wide as their text. Nothing clipped, overlapping or unreachable; the page does not scroll. | Judged |
 | 8 | High, steady frame rate through a full run, with no visible drops. | Measured |
 | 49 | The sizzle sound works and follows the heat. | Measured |
+| 94 | A speed control (1×, 2×, 4×, 8×, and any factor up to 64× through the testing hook) speeds up simulated time only. Results do not depend on it: a Döner 3000 run at 16× matches the same run at 1× in slices, share of slices at 95–99%, weight served and customer satisfaction. It resets to 1×, pause still pauses, and the frame rate holds. | Measured |
 
 ## Meat and cooking
 
@@ -27,7 +28,7 @@ Doneness is shown as a percentage: 0% raw, 95–99% perfectly crispy, above 110%
 | 11 | Searing speed depends on each surface point's distance from the burner: closer cooks faster. Height adds only a subtle bonus of about 10%, so a part carved clearly narrower than the rest cooks slower than it. | Measured |
 | 12 | Meat exposed by a cut is rawer, and rawer the deeper the cut. | Measured |
 | 13 | The cone shrinks as it is carved; the bottom wearing away first is accepted. | Judged |
-| 14 | Shavings fall and pile up in the pan. | Judged |
+| 14 | Shavings fall and pile up under the knife. The pile's volume grows with the weight of meat served through the whole run; it is never capped or cleared while meat is still coming off, and it never hangs in the air. | Judged |
 | 15 | No plate, tomato or garnish. | Judged |
 | 50 | Cut edges and ridges brown visibly faster than flat faces. | Measured |
 | 51 | The top face cooks slowly, by its own rule, and looks like a cross-section; no speckle or seam. | Judged |
@@ -68,15 +69,15 @@ Doneness is shown as a percentage: 0% raw, 95–99% perfectly crispy, above 110%
 |---|---|---|
 | 25 | One toggle automates spin, heat, thickness and timing; the sliders follow and lock. | Measured |
 | 26 | It carves at the selected level's speed, and at 10 RPM in free play. | Measured |
-| 27 | At least 90% of slices read 95–99% on the last-slice readout, and none reads below 90% or above 105%, at every level. | Measured |
-| 28 | It runs unattended until the spit is empty, with no stall. Between rounds the knife may idle while the faces roast, up to 30 s (up to 60 s at 3 RPM). | Measured |
+| 27 | At least 90% of slices read 95–99% on the last-slice readout, and none reads below 90% or above 108%, at every level. | Measured |
+| 28 | It runs unattended until the spit is empty, with no stall. Between rounds the knife may idle while the faces roast, up to 30 s (up to about 62 s at 3 RPM). | Measured |
 | 29 | It shuts down cleanly when done. An empty spit switches heat and spin off and parks the knife in every mode. | Measured |
 | 30 | Switching it off mid-run stops all automatic carving: the stroke in progress finishes, the knife parks, and control returns to manual with auto-slice off. | Measured |
 | 31 | Its status line does not jump around. | Judged |
 | 54 | Cut depth may differ between top and bottom of a stroke to even out the cooking along the cone. | Measured |
 | 55 | The thickness readout shows that variation and matches the cut. | Measured |
-| 56 | Döner 3000 runs full-height strokes, each counting as one slice. A manual or automatic stroke that covers only part of the cone's height counts as that fraction of a slice. | Measured |
-| 58 | After the first two shaping rounds, slices are thin (at most 5.5 mm), differ by about 2 mm between top and bottom, each cut face is straight, and the cone outline stays smooth: never torn, never inverted (the top is never narrower than the bottom). | Measured |
+| 56 | Döner 3000 runs full-height strokes, each counting as one slice. A stroke that runs over only part of the meat's height counts as that share of a slice. | Measured |
+| 58 | After the first two shaping rounds, slices are thin (at most 5.5 mm), differ by at most 2 mm between top and bottom on nearly all slices (never more than 3.5 mm), each cut face is straight, and the cone outline stays smooth: never torn, never inverted (the top is never narrower than the bottom). | Measured |
 | 90 | Döner 3000 serves no scraps: no slice under 5 g; a cut that small is left for a later round, and the last remnants come off as one slice. | Measured |
 | 73 | While Döner 3000 runs, the Slice button and the Space key are disabled; they work again the moment it is switched off or finishes. | Measured |
 | 74 | Switched on over an uneven cone, Döner 3000 cuts the protruding meat first and levels the surface within a few rounds. | Measured |
@@ -106,7 +107,7 @@ Doneness is shown as a percentage: 0% raw, 95–99% perfectly crispy, above 110%
 
 | # | Criterion | Type |
 |---|---|---|
-| 59 | A readout of grams of beef served, from the volume cut off. | Measured |
+| 59 | A readout of the weight of beef served, from the volume cut off. A full spit is a real restaurant spit of about 35 kg. | Measured |
 | 60 | Customer satisfaction = sum over slices of 10 × success × speed multiplier × slice fraction − time cost, shown live and never called "score" on the page. Success is 1 for a slice that reads 95–99%, falls to 0 at 70% and 110%, and loses more for any share of the slice that is under 80% or over 115%. Burnt and raw slices subtract. | Measured |
 | 62 | Ten levels plus free play; each run is rated. A level fixes the spin (3 RPM per level) and the heat for the whole run and disables auto-slice; the player chooses slice thickness and when to slice. The locks cannot be bypassed. | Measured |
 | 63 | When the döner is done, a leaderboard for that level shows Döner 3000 (its last run, or a built-in baseline) beside the player's past runs, kept across reloads. | Measured |

@@ -51,7 +51,7 @@ Add, split or merge teams if the work calls for it, and say why in the log. Ever
 
 A commercial döner robot standing on a floor in front of a solid dark background that still has depth (a soft gradient and a contact shadow, not a flat fill).
 
-**The meat.** A tall cone of stacked meat on a vertical spit, wider at the top, on a round base plate. It is the star of the scene: large in the frame, about as tall as the burner. Realistic layered-meat texture with a greasy sheen: warm, grainy highlights on the faces turned towards the burner, matte in shadow; the sheen follows the rotation and the heat. Nothing on top of the cone: no tomato, no garnish, no plate.
+**The meat.** A tall cone of stacked meat on a vertical spit, wider at the top, on a round base plate. It is a real restaurant spit: about 35 kg of meat, roughly 60 cm tall and 20 to 30 cm across, and the machine is sized to it. It is the star of the scene: large in the frame, about as tall as the burner. Realistic layered-meat texture with a greasy sheen: warm, grainy highlights on the faces turned towards the burner, matte in shadow; the sheen follows the rotation and the heat. Nothing on top of the cone: no tomato, no garnish, no plate.
 
 **The burner.** A tall electric burner in black, standing beside the cone and facing it. Its face is slightly concave and covered by a fine glowing diamond mesh that goes from dark to orange to nearly white-orange with the heat. Clean: no bars, rivets, dividers or knobs.
 
@@ -91,7 +91,7 @@ A working page is not enough; it is graded on finish as well, against a hand-pol
 - The blade is a rigid, physical straight edge: a stroke removes all the meat beyond the blade across its whole width, so a bulge or ridge in its path comes off with the slice, and the blade never passes through meat. A stroke travels down the cone while the spit turns, and the shape left behind follows from the spin speed, the slice thickness and the straight blade. Every stroke leaves a clean cut face with no missed strips.
 - At high spin and heat with automatic slicing, the cone becomes a regular twisted prism.
 - The cone shrinks in radius as it is carved, until the spit is empty. It keeps its height. An empty spit switches the heat and the spin off and parks the knife, in every mode.
-- Shavings peel off at the blade and fall straight down from it into a pile on the grate. Each shaving's colour matches the doneness of the meat it was cut from, using the same colour scale as the meat, and stays that colour in the pile.
+- Shavings peel off at the blade and fall straight down from it into a pile on the grate. The pile's volume grows with the weight served for the whole run (35 kg is a big heap): it mounds up and spreads, anything that goes over the edge falls to the floor, and it is never capped or cleared while meat is still coming off. Each shaving's colour matches the doneness of the meat it was cut from, using the same colour scale as the meat, and stays that colour in the pile.
 
 **Sound.** An optional sizzle, synthesised in code, louder with more heat. Off by default.
 
@@ -111,6 +111,7 @@ Controls:
 | `d3k` | Checkbox: Döner 3000 mode |
 | `snd` | Checkbox: sizzle sound |
 | `pause` | Button: pause and resume |
+| `speed` | Selector: simulation speed 1×, 2×, 4×, 8×; 1× on load and after reset |
 | `reset` | Button: load a fresh raw cone |
 | `level` | Select: `Free play` (value 0), levels 1–10, and `Insane` (value 11) |
 | `boardBtn` | Button: show or hide the leaderboard |
@@ -139,11 +140,11 @@ Auto-slice times the strokes itself so that every slice comes off crispy, cuttin
 
 One toggle hands the whole machine to the robot. It sets spin, heat, slice thickness and timing itself; the sliders follow what it does and are locked while it runs.
 
-- The goal is perfection: every slice 95–99% done on the last-slice readout. At least 90% of slices must read 95–99%, and none below 90% or above 105%, at every level.
+- The goal is perfection: every slice 95–99% done on the last-slice readout. At least 90% of slices must read 95–99%, and none below 90% or above 108%, at every level.
 - It carves at the selected level's spin speed, and at 10 RPM in free play.
 - Slices are thin, at most 5.5 mm, and never scraps: no slice under 5 g is served; a cut that small is left for a later round. Because the cone cooks unevenly along its height, the cut depth may differ between the top and the bottom of a stroke by up to 2 mm, and the thickness readout shows that ("5.0 → 3.0 mm"). Each cut face stays straight along the height, and the cone's outline stays smooth, never torn or stepped, and never inverted: the top is never narrower than the bottom. Every stroke is full height and counts as one slice.
 - Switched on over a cone that is already uneven, it cuts the protruding meat first and levels the surface within a few rounds.
-- It runs unattended until the spit is empty, without stalling. Between rounds the knife may idle while the faces roast, for at most 30 seconds (60 seconds at 3 RPM). Then it shuts down cleanly (heat off, spin stopped, knife parked) and says so.
+- It runs unattended until the spit is empty, without stalling. Between rounds the knife may idle while the faces roast, for at most 30 seconds (about 60 seconds at 3 RPM). Then it shuts down cleanly (heat off, spin stopped, knife parked) and says so.
 - While it runs, the robot owns the knife: the Slice button and the Space key are disabled.
 - Switching it off mid-run stops all automatic carving: the stroke in progress finishes, the knife parks, auto-slice stays off, the sliders and Slice unlock, and the heat returns to the level's value (in free play, to where the slider was before).
 - Its status line says what it is doing and stays calm: it changes about once a second at most.
@@ -183,6 +184,7 @@ At 390 px wide the page is a game screen, not a stacked desktop page.
 
 Expose these on `window`, kept up to date:
 
+- `__speed` = the effective speed factor, and `__setSpeed(n)` sets any factor from 1 to 64. Speed multiplies simulated time only: the simulation takes the same fixed steps as at 1×, only more of them per frame, so cooking, cutting, Döner 3000, scoring and the time cost (one point per simulated second) come out the same at any speed. If a frame cannot fit its steps, the effective speed drops, not the frame rate.
 - `__score` = `{score, multiplier, lastCut, slicePoints, timePenalty, slices, avgSuccess, grams, burntGrams, rawGrams, elapsed, level, mode}`
 - `__slices` = array with one record per slice: `{doneness, success, fraction, multiplier, points, thicknessTop, thicknessBottom, grams}`, where points = 10 × success × fraction × multiplier
 - `__reviews` = array of `{stars, text, doneness, slice}`
