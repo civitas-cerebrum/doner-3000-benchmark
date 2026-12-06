@@ -302,38 +302,13 @@ bool openHole(float r){
 }
 `;
 const EXT=gl.getExtension('OES_standard_derivatives')?'#extension GL_OES_standard_derivatives : enable\n':'';
-const VS=`attribute vec3 aPos;attribute vec3 aNor;uniform mat4 uVP,uM;uniform mat3 uN;varying vec3 vW,vN,vObj,vNo,vS;
-void main(){vec4 w=uM*vec4(aPos,1.);vW=w.xyz;vN=uN*aNor;vObj=aPos;vNo=aNor;vS=vec3(length(uM[0].xyz),length(uM[1].xyz),length(uM[2].xyz));gl_Position=uVP*w;}`;
+const VS=`attribute vec3 aPos;attribute vec3 aNor;attribute vec2 aPar;uniform mat4 uVP,uM;uniform mat3 uN;varying vec3 vW,vN,vObj,vNo,vS;varying vec2 vPar;
+void main(){vPar=aPar;vec4 w=uM*vec4(aPos,1.);vW=w.xyz;vN=uN*aNor;vObj=aPos;vNo=aNor;vS=vec3(length(uM[0].xyz),length(uM[1].xyz),length(uM[2].xyz));gl_Position=uVP*w;}`;
 // uMat: 0 plain, 1 brushed metal, 2 studio floor, 3 glazed, 5 mottled, 6 backdrop, 7 meat shaving, 8 radiant burner face, 9 perforated steel, 10 sump lining, 11 polished steel
-const FS=EXT+PREC+`uniform vec3 uCol,uEmis,uBlobA,uBlobB,uBg;uniform float uSpec,uShin,uMat;uniform vec2 uPar;varying vec3 vW,vN,vObj,vNo,vS;`+HOLES+LIGHT+NOISE+ENV+`
+const FS=EXT+PREC+`uniform vec3 uCol,uEmis,uBlobA,uBlobB,uBg;uniform float uSpec,uShin,uMat;uniform vec2 uPar;varying vec3 vW,vN,vObj,vNo,vS;varying vec2 vPar;`+HOLES+LIGHT+NOISE+ENV+`
 float brushed(){vec3 L=vObj*vS;                                // object-space metres, streaks along the longest axis
   vec3 m=vS.x>=vS.y&&vS.x>=vS.z?vec3(1,0,0):vS.y>=vS.z?vec3(0,1,0):vec3(0,0,1),f=mix(vec3(900.),vec3(14.),m);
   return noise(L*f)*.6+noise(L*f*2.3+7.)*.4;}
-// the heap: a pile of loose shavings. Voronoi cells about 3 cm across in world space are the pieces lying on top,
-// each tipped its own way (its own normal), showing its seared side or its paler cut side, at a doneness drawn round
-// the served mean with the served spread (uPar.x mean, uPar.y spread); dark crevices between pieces, browned curled
-// edges, fine grain, matte with a few small greasy glints; thin edges of the heap (depth in the normal's length) fade
-// to its contact shadow
-vec3 h3(vec3 p){p=vec3(dot(p,vec3(127.1,311.7,74.7)),dot(p,vec3(269.5,183.3,246.1)),dot(p,vec3(113.5,271.9,124.6)));return fract(sin(p)*43758.5453);}
-void heap(inout vec3 base,inout vec3 N,inout float spec,inout float shin,inout float ao){
-  vec3 q=vW*vec3(24.,30.,24.)+(vec3(noise(vW*6.),noise(vW*6.+4.),noise(vW*6.+9.))-.5)*1.6,ip=floor(q),fp=fract(q);
-  float f1=9.,f2=9.;vec3 id=vec3(0.),rv=vec3(0.);
-  for(int k=0;k<27;k++){vec3 g=vec3(float(k-k/3*3),float(k/3-k/9*3),float(k/9))-1.,o=h3(ip+g),r=g+o-fp;float dd=dot(r,r);
-    if(dd<f1){f2=f1;f1=dd;id=o;rv=r;}else if(dd<f2)f2=dd;}
-  float gap=sqrt(f2)-sqrt(f1),th=max(length(vNo)-1.,0.)*.1;
-  float crust=step(.45,id.x),g=(id.y+id.z-1.)*1.7;
-  float d=clamp(uPar.x+g*max(uPar.y,.05),.2,1.35);
-  float fib=noise(vW*vec3(150.,50.,150.)+id*9.),fine=noise(vW*260.);
-  d*=(.9+.14*fib)*mix(.8,1.06,crust)*(.94+.12*noise(vW*9.));
-  base=ramp(d);
-  base=mix(base,base*vec3(.86,.8,.8)+vec3(.05,.035,.03),1.-crust);                      // the cut side: duller, greyer
-  base=mix(base,vec3(.9,.78,.66),smoothstep(.78,.95,fine)*.2*(1.-crust));               // a fleck of fat
-  base=mix(base,base*vec3(.5,.36,.26),smoothstep(.18,.03,gap)*smoothstep(.55,1.,d)*.5); // crisp browned rims
-  base=pow(base,vec3(2.2));
-  // each piece is a curled flake: its normal bends away from its middle and it is tipped its own way
-  N=normalize(N+vec3(-rv.x,.0,-rv.z)*1.1+(id.zxy-.5)*vec3(1.2,.3,1.2)+vec3(fib-.5,0.,fine-.5)*.3);
-  ao=mix(.62,1.,smoothstep(.0,.07,gap))*mix(.2,1.,smoothstep(.0,.012,th))*(.8+.2*crust);
-  float gl=smoothstep(.82,.95,noise(vW*200.+id*5.));spec=.04+.7*gl;shin=mix(16.,80.,gl);}
 void main(){
   if(uMat>5.5&&uMat<6.5){gl_FragColor=vec4(uBg*(1.25-.6*smoothstep(0.,5.,vW.y)),1.);return;}   // backdrop
   vec3 N=normalize(vN),V=normalize(uCam-vW);
@@ -360,18 +335,20 @@ void main(){
   }else if(uMat<5.5){
     base*=.7+.6*fbm(vObj*5.+uPar.y);refl=.04;
   }else if(uMat<6.5){
-  }else if(uMat<7.5){
-    // a shaving keeps the doneness it was cut at (uPar.x: the removed surface's) on its seared face and, by the
-    // penetration law, d e^(-thk/PEN) on its inner face (packed in uPar.y as floor(ratio*100)*100 + seed); the same ramp
-    // and noise spread as the meat, so the pile shows what was served
-    float sd=mod(uPar.y,100.),ratio=floor(uPar.y/100.)/100.;
-    float n=fbm(vObj*vec3(9.,30.,14.)+sd),m=noise(vObj*vec3(40.,90.,60.)+sd);
+  }else if(uMat<7.5||uMat>12.5){
+    // a shaving keeps the doneness it was cut at (par.x: the removed surface's) on its seared face and, by the
+    // penetration law, d e^(-thk/PEN) on its inner face (packed in par.y as floor(ratio*100)*100 + seed); the same ramp
+    // and noise spread as the meat, so the pile shows what was served. Mat 13: the heap's resting pieces, baked in world
+    // space into one buffer, each with its own par (vPar); their noise runs on world position at about a piece's scale
+    bool hp=uMat>12.5;vec2 par=hp?vPar:uPar;vec3 ob=hp?vW*5.:vObj;
+    float sd=mod(par.y,100.),ratio=floor(par.y/100.)/100.;
+    float n=fbm(ob*vec3(9.,30.,14.)+sd),m=noise(ob*vec3(40.,90.,60.)+sd);
     float crust=smoothstep(-.1,.4,vNo.y);
-    float d=uPar.x*(.9+.2*n)*mix(ratio,1.,crust);
+    float d=par.x*(.9+.2*n)*mix(ratio,1.,crust);
     base=ramp(clamp(d,0.,1.35));
-    base=mix(base,mix(vec3(.95,.84,.78),vec3(.8,.55,.25),smoothstep(.2,.8,d)),smoothstep(.62,.85,m)*.25);
+    base=mix(base,mix(vec3(.95,.84,.78),vec3(.8,.55,.25),smoothstep(.2,.8,d)),smoothstep(.62,.85,m)*.5);
     base=mix(base,vec3(.06,.035,.025),smoothstep(.7,.92,m)*smoothstep(.6,1.,d)*crust*.6);
-    base=pow(base,vec3(2.2));spec=.12+.5*smoothstep(.8,.95,m);shin=40.;   // matte, a few greasy glints
+    base=pow(base,vec3(2.2));spec=.45;shin=30.;
   }else if(uMat<8.5){
     {                                                           // radiant face behind a fine diamond mesh
       vec2 g=vec2(vObj.z*.7,vObj.y*1.62)/.022;g=vec2(g.x+g.y,g.x-g.y)*.7071;
@@ -388,8 +365,6 @@ void main(){
     base*=.42;refl=.42;tint=vec3(.62,.64,.68);hdK=.12;envHeat=.12;burnSharp=.35;
     if(abs(vNo.y)>.9){float r=holeR(vObj.xz*uPar,uPar);if(openHole(r))discard;
       if(vNo.y<0.){base*=.25;refl*=.3;}else{float e=smoothstep(HOLE+.07,HOLE,r);base*=1.-.85*e;refl*=1.-.85*e;}}
-  }else if(uMat>11.5){                                        // heap of shavings
-    heap(base,N,spec,shin,ao);
   }else if(uMat<10.5){                                        // sump lining: darker with depth, glossy fat on the floor
     base*=mix(.06,.7,smoothstep(-.14,.06,vW.y));refl=vW.y<-.13?.14:.03;
   }else{                                                      // polished steel (blade): nearly all mirror, fine grind
@@ -499,9 +474,9 @@ function program(vs,fs,attrs){
   for(let i=0;i<n;i++){const name=gl.getActiveUniform(p,i).name;u[name]=gl.getUniformLocation(p,name);}
   return {p,u};
 }
-const P0=program(VS,FS,['aPos','aNor']);
+const P0=program(VS,FS,['aPos','aNor','aPar']);
 const P1=program(MVS,MFS,['aPos','aNor','aDone']);
-const D0=program(VS,DFS0,['aPos','aNor']);
+const D0=program(VS,DFS0,['aPos','aNor','aPar']);
 const D1=program(MVS,DFS,['aPos','aNor','aDone']);
 const P4=program(VVS,VFS,['aPos']);
 const P5=program(VVS,PREC+`uniform sampler2D uTex;uniform vec2 uRes;void main(){gl_FragColor=texture2D(uTex,gl_FragCoord.xy/uRes);}`,['aPos']);
@@ -830,7 +805,7 @@ const PILE_RHO=.8,PILE_TAN=.9,PILE_KEEP=.4,PILE_KCAP=.27,PILE_DECK=.058,PILE_FLO
   PG=100,PS=4/PG,CM3U=Math.pow(.1/MM,3);
 const pileW2=(d,w)=>[HD[0]*d-HD[1]*w,HD[1]*d+HD[0]*w];   // body frame (d towards the burner, w across) to world, as PL
 const hf=new Float32Array(PG*PG),pileOK=new Uint8Array(PG*PG),pileB=new Float64Array(PG*PG),pileMax=new Float32Array(PG*PG),
-  pileSpill=new Int32Array(PG*PG).fill(-1),pileTan=new Float32Array(PG*PG),pileLump=new Float32Array((PG+1)*(PG+1));
+  pileSpill=new Int32Array(PG*PG).fill(-1),pileTan=new Float32Array(PG*PG);
 let pileG=0,pileV=0,pileDW=0,pileDW2=0,pileW=0,pileDirty=true,pileT=0;
 {const rc=[KD[0]*.2-KD[1]*-.8,KD[1]*.2+KD[0]*-.8],deck=new Uint8Array(PG*PG),sm=(x,z,f)=>.5+.25*Math.sin(x*f*1.7+z*f*.6+1.3)*Math.sin(z*f*1.3-x*f*.4+.4)+.25*Math.sin(x*f*3.1-z*f*2.3+2.1)*Math.sin(z*f*2.9+x*f*1.9);
   for(let iz=0;iz<PG;iz++)for(let ix=0;ix<PG;ix++){const k=iz*PG+ix,d=-2+(ix+.5)*PS,w=-2+(iz+.5)*PS;deck[k]=d>-.8&&d<1.2&&Math.abs(w)<.84?1:0;}
@@ -844,8 +819,7 @@ let pileG=0,pileV=0,pileDW=0,pileDW2=0,pileW=0,pileDirty=true,pileT=0;
     pileTan[k]=PILE_TAN*(.82+.36*sm(x+3,z-1,11));}
   for(let k=0;k<PG*PG;k++){if(!pileOK[k])continue;const x=k%PG,z=(k/PG)|0;
     if(deck[k])for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){const X=x+a,Z=z+b;if(X<0||Z<0||X>=PG||Z>=PG||deck[Z*PG+X])continue;   // a deck edge cell: where what falls off lands
-      const LX=x+a*PILE_THROW,LZ=z+b*PILE_THROW;if(LX>=0&&LZ>=0&&LX<PG&&LZ<PG&&pileOK[LZ*PG+LX]){pileSpill[k]=LZ*PG+LX;break;}}}
-  for(let z=0;z<=PG;z++)for(let x=0;x<=PG;x++)pileLump[z*(PG+1)+x]=sm(x*.37,z*.37,1)-.5+.6*(Math.random()-.5);}   // lumps for the surface
+      const LX=x+a*PILE_THROW,LZ=z+b*PILE_THROW;if(LX>=0&&LZ>=0&&LX<PG&&LZ<PG&&pileOK[LZ*PG+LX]){pileSpill[k]=LZ*PG+LX;break;}}}}
 const hfIdx=(x,z)=>{const d=x*HD[0]+z*HD[1],w=-x*HD[1]+z*HD[0];return clamp(Math.floor((w+2)/PS),0,PG-1)*PG+clamp(Math.floor((d+2)/PS),0,PG-1);};
 function pileDrop(dv){   // dv units^3, dropped round a spot under the knife
   const a=KA+gauss()*.3,rr=.42+Math.abs(gauss())*.1,cx=rr*Math.cos(a),cz=rr*Math.sin(a),c=hfIdx(cx,cz),ix=c%PG,iz=(c/PG)|0;
@@ -875,12 +849,12 @@ function pileStep(dt){
 let pileMoving=false,pileShown=true;
 function pileTick(dt){if(pileDirty){pileDirty=false;pileMoving=true;}
   if(pileMoving){pileMoving=!pileSettle(80,2);pileShown=false;}
-  if((pileT-=dt)<=0&&!pileShown){pileT=.1;pileShown=true;pileMesh();}}
+  if((pileT-=dt)<=0&&!pileShown){pileT=.1;pileShown=true;pileMesh();hpGrow();}}
 const pileH=(x,z)=>{const k=hfIdx(x,z);return pileB[k]-PILE_DECK+hf[k];};   // the heap's top above the deck
-// two surfaces, one over the deck's cells and one over the floor's, so nothing spans the drop at the deck's edge.
-// A vertex's height is the mean of its own layer's cells round it plus a lump that grows with the heap's depth there;
-// its normal's length carries that depth (1 + 10 depth) for the shading; the bare cells next to the heap get a skirt
-// just above what they lie on, shaded as the heap's contact shadow
+// The height field is the heap's invisible support: it decides where pieces rest and how the mound spreads. What the
+// camera sees is the pieces themselves (HP below). Under them a dark, matte body, HP_OFF below the top, fills the gaps
+// between pieces and lies flat on the deck or floor where the heap is thinner, as its contact shadow; one surface over
+// the deck's cells and one over the floor's, so nothing spans the drop at the deck's edge
 let PILE=null;const PV=(PG+1)*(PG+1),pileBuf=new Float32Array(PV*2*6),pileIdx=new Uint16Array(PG*PG*2*6);
 function pileMesh(){
   if(!PILE){PILE={vbo:gl.createBuffer(),ibo:gl.createBuffer(),count:0};gl.bindBuffer(gl.ARRAY_BUFFER,PILE.vbo);gl.bufferData(gl.ARRAY_BUFFER,pileBuf,gl.DYNAMIC_DRAW);
@@ -889,7 +863,7 @@ function pileMesh(){
   for(const B of [PILE_DECK,PILE_FLOOR]){const L=B===PILE_DECK?0:PV;
     for(let z=0;z<=PG;z++)for(let x=0;x<=PG;x++){let s=0,n=0,c=0;
       for(const [a,b] of [[x-1,z-1],[x,z-1],[x-1,z],[x,z]]){if(a<0||b<0||a>=PG||b>=PG)continue;const k=b*PG+a;if(pileB[k]!==B||!pileOK[k])continue;s+=hf[k];n++;if(hf[k]>1e-5)c++;}
-      const v=z*(PG+1)+x,t=n?s/n:0;T[v]=t;H[v]=c?B+t+pileLump[v]*.045*Math.min(1,t/.05)-.006*(n-c)/n:B+.0025;}
+      const v=z*(PG+1)+x,t=n?s/n:0;T[v]=t;H[v]=B+.0015+(c?Math.max(0,t-HP_OFF):0);}
     for(let z=0;z<=PG;z++)for(let x=0;x<=PG;x++){const v=z*(PG+1)+x,h=H[v],hx0=H[z*(PG+1)+Math.max(x-1,0)],hx1=H[z*(PG+1)+Math.min(x+1,PG)],
         hz0=H[Math.max(z-1,0)*(PG+1)+x],hz1=H[Math.min(z+1,PG)*(PG+1)+x];let nx=-(hx1-hx0)/(2*PS),nz=-(hz1-hz0)/(2*PS),l=Math.hypot(nx,1,nz)/(1+10*T[v]);
       const P=pileW2(-2+x*PS,-2+z*PS),N=pileW2(nx,nz);pileBuf[o++]=P[0];pileBuf[o++]=h;pileBuf[o++]=P[1];pileBuf[o++]=N[0]/l;pileBuf[o++]=1/l;pileBuf[o++]=N[1]/l;}
@@ -899,15 +873,58 @@ function pileMesh(){
   PILE.count=ni;
   gl.bindBuffer(gl.ARRAY_BUFFER,PILE.vbo);gl.bufferSubData(gl.ARRAY_BUFFER,0,pileBuf);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,PILE.ibo);gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,0,pileIdx.subarray(0,ni));}
-function pileReset(){hf.fill(0);pileG=pileV=pileDW=pileDW2=pileW=0;pileDirty=true;}
+function pileReset(){hf.fill(0);pileG=pileV=pileDW=pileDW2=pileW=0;pileDirty=true;HPC.n=0;HPC.lv.fill(0);HPC.recent.length=0;HPC.at.length=0;HPC.cell.clear();}
+// The heap's pieces. Wherever the settled heap has risen, pieces are laid on it: the first once a cell holds a few mm,
+// then one more for every HP_STEP it rises, at that height, jittered round the cell, tipped along the slope, at a
+// random turn. Each copies a recently cut shaving (its doneness, inner-face ratio, length, thickness, width; the cut
+// pieces pass through HPC.recent), so the heap shows what was served, layer by layer. They are the falling pieces' own
+// mesh and shading (mat 7), baked into one buffer in world space as they are laid and appended; nothing is redone
+// for a resting piece. A piece once laid stays where it is and is buried by later ones; only where the heap slumps
+// below it does it move down with it, once.
+const HP_STEP=.05,HP_OFF=.045,HP_MIN=.004,FILLC=[.06,.045,.036];
+const HP_SLAB=(()=>{const t=[],segs=3,arc=1.25,R=1/arc,rows=[];   // the shaving mesh (slabMesh), with 3 segments along its curl
+  for(let s=0;s<=segs;s++){const u=s/segs,ph=(u-.5)*arc,nx=Math.sin(ph),ny=Math.cos(ph),cx=R*nx,cy=R*(ny-1);
+    const w=.5*(.62+.38*Math.sin(Math.PI*u))*(1+.16*Math.sin(u*17.3)),h=SLAB_T/2,zo=.06*Math.sin(u*9.1);
+    rows.push([[cx+nx*h,cy+ny*h,-w+zo],[cx+nx*h,cy+ny*h,w+zo],[cx-nx*h,cy-ny*h,w+zo],[cx-nx*h,cy-ny*h,-w+zo]]);}
+  for(let s=0;s<segs;s++){const a=rows[s],b=rows[s+1];
+    quad(t,a[0],a[1],b[1],b[0]);quad(t,a[3],b[3],b[2],a[2]);quad(t,a[1],a[2],b[2],b[1]);quad(t,a[0],b[0],b[3],a[3]);}
+  quad(t,rows[0][0],rows[0][3],rows[0][2],rows[0][1]);quad(t,rows[segs][0],rows[segs][1],rows[segs][2],rows[segs][3]);
+  const v=[];for(let i=0;i<t.length;i+=9){const a=t.slice(i,i+3),b=t.slice(i+3,i+6),c=t.slice(i+6,i+9);
+    const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],wx=c[0]-a[0],wy=c[1]-a[1],wz=c[2]-a[2];
+    let nx=uy*wz-uz*wy,ny=uz*wx-ux*wz,nz=ux*wy-uy*wx;const l=Math.hypot(nx,ny,nz)||1;for(const p of [a,b,c])v.push(p[0],p[1],p[2],nx/l,ny/l,nz/l);}
+  return v;})(),HP_V=HP_SLAB.length/6;
+const HPC={vbo:null,cap:0,n:0,buf:new Float32Array(0),lv:new Float32Array(PG*PG),recent:[],at:[],cell:new Map()};   // at: each piece's cell and rest height; cell: a cell's pieces
+function hpLay(x,y,z,nx,nz,src){   // one piece resting at (x, y, z) on a slope with gradient (nx, nz)
+  if(HPC.n>=HPC.cap){const cap=Math.max(1024,HPC.cap*2),b=new Float32Array(cap*HP_V*8);b.set(HPC.buf);HPC.buf=b;HPC.cap=cap;
+    HPC.vbo=HPC.vbo||gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,HPC.vbo);gl.bufferData(gl.ARRAY_BUFFER,b,gl.DYNAMIC_DRAW);}
+  const X=xf(x,y+src.sc[1]*SLAB_T*.5,z,clamp(nz*.8,-.6,.6)+rnd(-.25,.25),rnd(TAU),clamp(-nx*.8,-.6,.6)+rnd(-.25,.25),src.sc[0],src.sc[1],src.sc[2]),m=X.m,q=X.n;
+  let o=HPC.n*HP_V*8;const o0=o,par=[src.par[0],Math.floor(src.par[1]/100)*100+rnd(50)];
+  for(let i=0;i<HP_SLAB.length;i+=6){const a=HP_SLAB[i],b=HP_SLAB[i+1],c=HP_SLAB[i+2],d=HP_SLAB[i+3],e=HP_SLAB[i+4],f=HP_SLAB[i+5];
+    HPC.buf[o++]=m[0]*a+m[4]*b+m[8]*c+m[12];HPC.buf[o++]=m[1]*a+m[5]*b+m[9]*c+m[13];HPC.buf[o++]=m[2]*a+m[6]*b+m[10]*c+m[14];
+    let px=q[0]*d+q[3]*e+q[6]*f,py=q[1]*d+q[4]*e+q[7]*f,pz=q[2]*d+q[5]*e+q[8]*f;const l=Math.hypot(px,py,pz)||1;
+    HPC.buf[o++]=px/l;HPC.buf[o++]=py/l;HPC.buf[o++]=pz/l;HPC.buf[o++]=par[0];HPC.buf[o++]=par[1];}
+  gl.bindBuffer(gl.ARRAY_BUFFER,HPC.vbo);gl.bufferSubData(gl.ARRAY_BUFFER,o0*4,HPC.buf.subarray(o0,o));HPC.n++;}
+function hpGrow(){if(!HPC.recent.length)return;   // lay pieces wherever the settled heap has risen
+  for(let z=1;z<PG-1;z++)for(let x=1;x<PG-1;x++){const k=z*PG+x,h=hf[k];if(!pileOK[k]||h<HP_MIN||h-HPC.lv[k]<(HPC.lv[k]>0?HP_STEP:HP_MIN))continue;
+    const gx=(hf[k+1]+pileB[k+1]-hf[k-1]-pileB[k-1])/(2*PS),gz=(hf[k+PG]+pileB[k+PG]-hf[k-PG]-pileB[k-PG])/(2*PS);
+    while(h-HPC.lv[k]>=(HPC.lv[k]>0?HP_STEP:HP_MIN)){HPC.lv[k]=HPC.lv[k]>0?HPC.lv[k]+HP_STEP:Math.max(HP_MIN,h-HP_STEP*.5);
+      const lv=Math.min(HPC.lv[k],h),P=pileW2(-2+(x+rnd(.1,.9))*PS,-2+(z+rnd(.1,.9))*PS),G=pileW2(Math.abs(gx)<3?gx:0,Math.abs(gz)<3?gz:0);
+      hpLay(P[0],pileB[k]+lv,P[1],G[0],G[1],HPC.recent[(Math.random()*HPC.recent.length)|0]);HPC.at.push(k,lv);
+      let L=HPC.cell.get(k);if(!L)HPC.cell.set(k,L=[]);L.push(HPC.n-1);}}
+  // where the heap has slid lower than pieces laid on it (a slump), those pieces settle with it: their vertices move
+  // down once, then they rest again
+  for(const [k,L] of HPC.cell){const top=hf[k];if(HPC.lv[k]<=top+.006)continue;HPC.lv[k]=top;
+    for(const n of L){const e=top-HPC.at[2*n+1];if(e>=-.006)continue;HPC.at[2*n+1]=top;const o0=n*HP_V*8;
+      for(let v=0;v<HP_V;v++)HPC.buf[o0+v*8+1]+=e;gl.bindBuffer(gl.ARRAY_BUFFER,HPC.vbo);gl.bufferSubData(gl.ARRAY_BUFFER,o0*4,HPC.buf.subarray(o0,o0+HP_V*8));}}}
 const gauss=()=>(Math.random()+Math.random()+Math.random()-1.5)*1.15;
 function spawnPiece(y,r,done,thick,width,delay,dep=thick){   // dep: the depth the piece was cut from
-  const a=KA+gauss()*.35,rr=PILE_KEEP+.05+Math.abs(gauss())*.12,best={x:rr*Math.cos(a),z:rr*Math.sin(a)};best.h=pileH(best.x,best.z);   // lands on the heap
+  const a=KA+gauss()*.3,rr=.42+Math.abs(gauss())*.1,best={x:rr*Math.cos(a),z:rr*Math.sin(a)};best.h=pileH(best.x,best.z);   // lands on the heap
   const target=[best.x,PILE_DECK+.004+best.h+thick*.5,best.z];
   const p0=[KD[0]*(r+.02),y,KD[1]*(r+.02)],g=-9,T=Math.sqrt(2*Math.max(y-target[1],.05)/9)*rnd(1.02,1.15);
   const v0=[(target[0]-p0[0])/T,(target[1]-p0[1])/T-.5*g*T,(target[2]-p0[2])/T];
   pieces.push({p0,v0,T,g,t:-delay,land:0,rot0:[0,KA+Math.PI/2,Math.PI/2],spin:[rnd(-4,4),rnd(-3,3),rnd(-5,5)],
     rest:[rnd(-.4,.4),rnd(TAU),rnd(-.4,.4)],sc:[rnd(.17,.27),clamp(thick/SLAB_T,.3,2.4),width*rnd(.85,1.1)],par:[clamp(done,0,1.35),Math.round(Math.exp(-dep/PEN)*100)*100+rnd(50)]});
+  HPC.recent.push(pieces[pieces.length-1]);if(HPC.recent.length>40)HPC.recent.shift();
   if(pieces.length>420)pieces.splice(0,pieces.length-420);
 }
 // The blade is a rigid straight edge at a real position: its plane stands at distance p[j] from the axis along the
@@ -1497,8 +1514,11 @@ function scene(PA,PB,VP,eye,hcol,elem,kp){
     B(d+.026,-.3425,y,.042,.085,.405);B(d+.016,-.13,y,.022,.09,.14,DK);           // deep-section arm, blade carrier
     {KNIFE=KNIFE||knifeMeshes();const q=KT(d,0),X=xf(q[0],y,q[1],0,KA,0);dr(KNIFE[0],X,[C.steel,1,1,11]);dr(KNIFE[1],X,[C.edge,1,1,11]);}}  // blade
   // shavings
-  if(PILE&&pileV>0&&PILE.count){const mu=pileW?pileDW/pileW:avgDone;   // the heap: the served doneness, mean and spread
-    draw(PILE,IDX,ZERO,.08,40,ZERO,12,[clamp(mu,0,1.35),pileW?Math.sqrt(Math.max(0,pileDW2/pileW-mu*mu)):.05]);}
+  if(PILE&&pileV>0&&PILE.count)draw(PILE,IDX,FILLC,.04,10,ZERO,0);   // the heap's body under its pieces: dark, matte
+  if(HPC.n&&PA===P0){gl.uniformMatrix4fv(PA.u.uM,false,IDX.m);gl.uniformMatrix3fv(PA.u.uN,false,IDX.n);gl.uniform1f(PA.u.uMat,13);
+    gl.uniform3fv(PA.u.uEmis,ZERO);gl.bindBuffer(gl.ARRAY_BUFFER,HPC.vbo);gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(0,3,gl.FLOAT,false,32,0);gl.vertexAttribPointer(1,3,gl.FLOAT,false,32,12);gl.vertexAttribPointer(2,2,gl.FLOAT,false,32,24);
+    gl.drawArrays(gl.TRIANGLES,0,HPC.n*HP_V);gl.disableVertexAttribArray(2);}
   for(const p of pieces)if(p.X)draw(M.slab,p.X,ZERO,.45,30,ZERO,7,p.par);
   // meat
   common(PB,VP,eye,hcol);
