@@ -66,7 +66,7 @@ candidate index.html ─┘                                 │
 - **An independent judge.** A fresh session that took no part in building the candidate gives each criterion its own verdict, independent of the others.
 - **Measured and judged criteria.** Measured criteria are decided by the harness numbers. Judged criteria are decided by comparing candidate and baseline in the same views; the candidate passes when it is at least as good.
 - **The run counts too.** Beside the verdicts: whether the agent finished, wall time, tokens, context compactions and how many subagents and reviewers it started.
-- **The team is part of the task.** Criteria 48 and 93 grade whether the work really ran as coordinated developer and reviewer duos per aspect, closed by independent final reviews, from the run's transcript and its own review log.
+- **The team is part of the task.** Criteria 48 and 91 grade whether the work really ran as coordinated developer and reviewer duos per aspect, closed by independent final reviews, from the run's transcript and its own review log.
 
 The headline number is how many of the 93 criteria pass.
 
