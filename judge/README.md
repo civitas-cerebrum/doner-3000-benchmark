@@ -15,7 +15,7 @@ Grades a candidate page against the baseline and grades the run that produced it
 Node 18 or later and Playwright with its Chromium. Playwright is resolved from `PLAYWRIGHT_DIR` (a `node_modules` folder), default `judge/node_modules`:
 
 ```sh
-export PLAYWRIGHT_DIR=/Users/ay/GitHub/in-test-we-trust/node_modules
+export PLAYWRIGHT_DIR=/path/to/node_modules   # a folder with playwright installed
 ```
 
 Chromium is launched with channel `chromium` and `--use-angle=metal --enable-gpu --ignore-gpu-blocklist` (macOS GPU). Override for other machines:
