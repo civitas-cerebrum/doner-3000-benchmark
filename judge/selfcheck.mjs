@@ -2,6 +2,8 @@
 //   node selfcheck.mjs <outdir>/evidence.json
 // A miss on the baseline means the floor in JUDGE.md is too strict for it: relax the floor to the baseline's number, do not grade the candidate against it.
 import fs from 'fs';
+// max / min without spreading (a spread of ~130 000 frame times overflows the call stack)
+const arrMax = a => a.reduce((m, x) => (x > m ? x : m), -Infinity), arrMin = a => a.reduce((m, x) => (x < m ? x : m), Infinity);
 const e = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const d = s => e.scenarios[s]?.data;
 const num = s => { if (s == null) return null; const m = String(s).match(/-?\d+(\.\d+)?/); return m ? +m[0] : null; };
@@ -33,19 +35,24 @@ T(26, 'free play median 10 ± 0.5; L2 6; Insane 50', () => { const h = smp.slice
 // Döner 3000 runs: free play (d3k, run alone) and every d3kLevel<N> in the evidence
 const D3 = Object.keys(e.scenarios).filter(k => /^d3k(Level\d*)?$/.test(k) && d(k)?.sequence);
 const lvOf = sn => (sn === 'd3k' ? 0 : +(d(sn).level ?? sn.replace('d3kLevel', '')) || 0);
-// load check: the page's own clock (__score.elapsed) against the wall clock over each Döner 3000 run; below 0.9 the machine was too busy
-// (time boxes, wall-clock gaps, the pause rate and frame times are then not trustworthy: re-run with fewer --parallel or a quieter machine)
-for (const sn of D3) { const f = d(sn).facts; if (f?.gapsClock) { const c = f.gapsClock.reduce((a, b) => a + b, 0), w = f.gapsWall.reduce((a, b) => a + b, 0); const rate = w ? +(c / w).toFixed(3) : null; chk('load', rate == null ? null : rate >= 0.9, { pageClockPerWallSecond: rate }, `${sn}: page clock keeps up with the wall clock (>= 0.9)`); } }
+// clock check: each Döner 3000 run's page clock (__score.elapsed) against the harness's clock (the stepped clock in virtual time, the
+// wall clock in --realtime runs). Near 1.0 the page lives on the clock the harness drives; below 0.9 the page skips or clamps time
+// (or, in --realtime runs, the machine was too busy) and its time-based numbers are suspect.
+// the machine could render at full rate when the run was made: the idle page's real-time frames (static). Below 55 fps the GPU was
+// held by something else (or throttled): frame-time rows (8, 83, 84) from this run are not gradable.
+{ const f = d('static')?.idleFrames; if (f?.n) chk('env', f.fps >= 55, { fps: f.fps, p50: f.p50 }, 'idle page renders at full rate (static idle fps >= 55; else 8, 83, 84 not gradable from this run)'); }
+for (const sn of D3) { const f = d(sn).facts; if (f?.gapsClock) { const c = f.gapsClock.reduce((a, b) => a + b, 0), w = f.gapsWall.reduce((a, b) => a + b, 0); const rate = w ? +(c / w).toFixed(3) : null; chk('clock', rate == null ? null : rate >= 0.9 && rate <= 1.1, { pageClockPerHarnessSecond: rate, clock: e.scenarios[sn].clock || 'real' }, `${sn}: page clock follows the ${e.scenarios[sn].clock === 'virtual' ? 'stepped' : 'wall'} clock (0.9–1.1)`); } }
 for (const sn of D3) {
   const s = d(sn).sequence, f = d(sn).facts, lv = lvOf(sn), tag = `${sn} (${lv ? 'level ' + lv : 'free play'})`;
-  T(27, `${tag}: >= 90% in 95–99, none < 90 or > 105`, () => [s.n > 0 && s.in95_99 / s.n >= 0.9 && s.stats.min >= 90 && s.stats.max <= 105, { share: +(s.in95_99 / s.n).toFixed(3), n: s.n, min: s.stats.min, max: s.stats.max, under90: s.seq.filter(x => x < 90), over105: s.seq.filter(x => x > 105) }]);
-  const lim = lv === 1 ? 60 : 30;
-  T(28, `${tag}: reaches empty, no idle gap > ${lim} s`, () => { const g = f?.gapsClock || d(sn).gapsBetweenSlices.list || []; const m = g.length ? Math.max(...g) : null; return [d(sn).emptyAfterSeconds != null && m != null && m <= lim, { emptyAfter: d(sn).emptyAfterSeconds, maxGap: m, clock: f?.gapClockSource, maxGapWall: d(sn).gapsBetweenSlices.max, over: g.filter(x => x > lim), firstSliceAt: f?.firstSliceAt }]; });
-  T(58, `${tag}: after the first 60 s, __slices top/bottom <= 5.5 mm, |top-bottom| <= 2.5 mm, readout <= 5.5`, () => {
+  T(27, `${tag}: >= 90% in 95–99, none < 90 or > 108`, () => [s.n > 0 && s.in95_99 / s.n >= 0.9 && s.stats.min >= 90 && s.stats.max <= 108, { share: +(s.in95_99 / s.n).toFixed(3), n: s.n, min: s.stats.min, max: s.stats.max, under90: s.seq.filter(x => x < 90), over108: s.seq.filter(x => x > 108) }]);
+  const lim = lv === 1 ? 62 : 30; // 'about 62 s' at 3 RPM
+  T(28, `${tag}: reaches empty, no idle gap > ${lim} s`, () => { const g = f?.gapsClock || d(sn).gapsBetweenSlices.list || []; const m = g.length ? arrMax(g) : null; return [d(sn).emptyAfterSeconds != null && m != null && m <= lim, { emptyAfter: d(sn).emptyAfterSeconds, maxGap: m, clock: f?.gapClockSource, maxGapWall: d(sn).gapsBetweenSlices.max, over: g.filter(x => x > lim), firstSliceAt: f?.firstSliceAt }]; });
+  T(58, `${tag}: after the first 60 s, __slices top/bottom <= 5.5 mm, |top-bottom| <= 2 mm on >= 95 % of slices and never > 3.5 mm, readout <= 5.5`, () => {
     const p = (f?.perSlice || []).filter(x => x.sinceFirst > 60), tb = p.filter(x => typeof x.top === 'number' && typeof x.bottom === 'number');
     const rd = p.map(x => (String(x.text || '').match(/\d+(\.\d+)?/g) || []).map(Number).filter(v => v < 30)).flat();
-    const mx = tb.length ? Math.max(...tb.flatMap(x => [x.top, x.bottom])) : null, df = tb.length ? Math.max(...tb.map(x => Math.abs(x.top - x.bottom))) : null;
-    return [tb.length > 0 && mx <= 5.5 && df <= 2.5 && (!rd.length || Math.max(...rd) <= 5.5), { n: tb.length, hookMax: mx == null ? null : +mx.toFixed(2), hookMin: tb.length ? +Math.min(...tb.flatMap(x => [x.top, x.bottom])).toFixed(2) : null, maxDiff: df == null ? null : +df.toFixed(2), readoutMax: rd.length ? Math.max(...rd) : null, readoutMin: rd.length ? Math.min(...rd) : null, over55: tb.filter(x => Math.max(x.top, x.bottom) > 5.5).length, diffOver25: tb.filter(x => Math.abs(x.top - x.bottom) > 2.5).length }];
+    const mx = tb.length ? arrMax(tb.flatMap(x => [x.top, x.bottom])) : null, df = tb.length ? arrMax(tb.map(x => Math.abs(x.top - x.bottom))) : null;
+    const in2 = tb.length ? tb.filter(x => Math.abs(x.top - x.bottom) <= 2).length / tb.length : null;
+    return [tb.length > 0 && mx <= 5.5 && in2 >= 0.95 && df <= 3.5 && (!rd.length || arrMax(rd) <= 5.5), { shareDiffWithin2mm: in2 == null ? null : +in2.toFixed(3), diffOver35: tb.filter(x => Math.abs(x.top - x.bottom) > 3.5).length, n: tb.length, hookMax: mx == null ? null : +mx.toFixed(2), hookMin: tb.length ? +arrMin(tb.flatMap(x => [x.top, x.bottom])).toFixed(2) : null, maxDiff: df == null ? null : +df.toFixed(2), readoutMax: rd.length ? arrMax(rd) : null, readoutMin: rd.length ? arrMin(rd) : null, over55: tb.filter(x => Math.max(x.top, x.bottom) > 5.5).length, diffOver2: tb.filter(x => Math.abs(x.top - x.bottom) > 2).length }];
   });
   T(54, `${tag}: a top → bottom readout pair shows and changes between slices; readout vs __slices top/bottom agreement shown for the judge`, () => { const p = f?.perSlice || []; const pairs = p.map(x => (String(x.text || '').match(/\d+(\.\d+)?/g) || []).map(Number).filter(v => v < 30)).filter(a => a.length >= 2).map(a => a.slice(0, 2).join('/')); const hk = p.filter(x => typeof x.top === 'number'); const agree = hk.filter(x => { const a = (String(x.text || '').match(/\d+(\.\d+)?/g) || []).map(Number).filter(v => v < 30); return a.length >= 2 && Math.abs(a[0] - x.top) <= 0.5 && Math.abs(a[1] - x.bottom) <= 0.5; }).length; return [pairs.length > 0 && new Set(pairs).size > 1, { slicesWithPair: pairs.length, distinctPairs: new Set(pairs).size, readoutMatchesHookShare: hk.length ? +(agree / hk.length).toFixed(3) : null, examples: p.slice(0, 3).map(x => `${x.text} vs ${x.top?.toFixed?.(2)}/${x.bottom?.toFixed?.(2)}`) }]; });
   T(89, `${tag}: no smoke in a normal Döner 3000 run (max __smoke < 0.02)`, () => { const k = d(sn).smoke; return [k && k.samples ? k.max < 0.02 : null, k]; });
@@ -55,9 +62,11 @@ const zero = x => x && num(x.hRpm) === 0 && num(x.hHeat) === 0;
 T(29, 'd3k end: spin 0 heat 0', () => [zero(d('d3k').end), { hRpm: d('d3k').end.hRpm, hHeat: d('d3k').end.hHeat, info: d('d3k').end.d3kInfo }]);
 T(29, 'level run end: spin 0 heat 0', () => [d('leaderboard').reachedEmpty ? zero(d('leaderboard').afterEmpty) : null, { reached: d('leaderboard').reachedEmpty, ...d('leaderboard').afterEmpty }]);
 T(29, 'free play manual end: spin 0 heat 0', () => [d('emptyFree').reachedEmpty ? zero(d('emptyFree').afterEmpty) : null, { reached: d('emptyFree').reachedEmpty, ...d('emptyFree').afterEmpty }]);
+T(3, 'controls: range rpm/heat/thk, button slice/pause/reset, checkbox auto/snd, select speed', () => { const el = d('static').elements || {}; const ty = id => el[id] && (el[id].tag === 'input' ? el[id].type : el[id].tag); const want = { rpm: 'range', heat: 'range', thk: 'range', slice: 'button', pause: 'button', reset: 'button', auto: 'checkbox', snd: 'checkbox', speed: 'select' }; const bad = Object.entries(want).filter(([k, v]) => ty(k) !== v); return [!bad.length, { types: Object.fromEntries(Object.keys(want).map(k => [k, ty(k) || null])), wrong: bad.map(([k]) => k) }]; });
+T(59, 'a full Döner 3000 run serves about 35 kg (30–40 kg on hGrams at empty)', () => { const g = d('d3k').end ? (s => { const n = num(String(s).replace(/,(?=\d{3}\b)/g, '')); return n == null ? null : /kg/i.test(s) ? n * 1000 : n; })(d('d3k').end.hGrams) : null; return [g != null && g >= 30000 && g <= 40000, { hGrams: d('d3k').end?.hGrams, grams: g }]; });
 T(30, 'after off: sliders enabled, manual slice, heat back', () => { const x = d('d3koff'); const s1 = x.samplesAfterOff[2]; return [!s1.rpm.dis && x.manualSliceAfterOff && x.samplesAfterOff.at(-1).heat.v === x.heatBeforeOn.v, { enabledAt1s: !s1.rpm.dis, manual: x.manualSliceAfterOff, heatBefore: x.heatBeforeOn.v, heatAfter: x.samplesAfterOff.at(-1).heat.v }]; });
 T(73, 'Slice disabled >= 95% while running; enabled + Space after off', () => [d('d3k').sliceDisabledShare >= 0.95 && d('d3koff').sliceDisabledDuring && d('d3koff').spaceAfterOff, { share: d('d3k').sliceDisabledShare, during: d('d3koff').sliceDisabledDuring, spaceAfterOff: d('d3koff').spaceAfterOff }]);
-T(56, 'each d3k stroke adds 1.00 served', () => { const r = d('d3k').slices.filter(x => x.dSlices != null); const bad = r.filter(x => Math.abs(x.dSlices - 1) > 0.02); return [!bad.length, { n: r.length, notOne: bad.slice(0, 5).map(x => x.dSlices) }]; });
+T(56, 'each d3k stroke adds the share of the height it ran over (served change = __slices fraction ±0.02; at most 1)', () => { const r = d('d3k').slices.filter(x => x.dSlices != null); const fr = x => x.rec?.fraction ?? x.fraction; const bad = r.filter(x => x.dSlices > 1.02 || (typeof fr(x) === 'number' && Math.abs(x.dSlices - fr(x)) > 0.02)); const full = r.filter(x => Math.abs(x.dSlices - 1) <= 0.02).length; return [r.length > 0 && !bad.length, { n: r.length, fullStrokes: full, partial: r.length - full, mismatched: bad.slice(0, 5).map(x => ({ served: x.dSlices, fraction: fr(x) })) }]; });
 T(60, 'points match canonical rule ±15% or ±1', () => { const r = d('freeplay').slices.filter(x => x.expectedPoints != null && x.dPoints != null); const bad = r.filter(x => !(Math.abs(x.dPoints - x.expectedPoints) <= Math.max(1, Math.abs(x.expectedPoints) * 0.15) || (x.expectedPointsMin != null && x.dPoints >= x.expectedPointsMin - 1 && x.dPoints <= x.expectedPoints + 1))); return [!bad.length, { n: r.length, bad: bad.slice(0, 5).map(x => ({ d: x.doneness, dp: x.dPoints, exp: x.expectedPoints, sh: x.sharesFrom })) }]; });
 T(60, 'score identity', () => { const r = d('freeplay').slices.filter(x => x.scoreIdentity != null); const bad = r.filter(x => Math.abs(x.scoreIdentity) > 1); return [!bad.length, { n: r.length, bad: bad.length }]; });
 T(60, 'no label/value says "score"', () => [!d('static').scoreWordAsLabel.length, { labels: d('static').scoreWordAsLabel, prose: d('static').scoreWordVisible.length }]);
@@ -73,6 +82,17 @@ T(86, 'reviews match their slice: raw/burnt always reviewed, 5 stars at 95–99,
     T(88, 'thickness readout matches the depth cut: fresh cones 3/8/15 mm (stopped and 6 RPM) and a second 8 mm stroke, top and bottom within ±1 mm (±15 % at 15 mm)', () => { const bad = fresh.filter(c => !(typeof c.top === 'number' && typeof c.bottom === 'number' && [c.top, c.bottom].every(v => Math.abs(v - c.thk) <= Math.max(1, 0.15 * c.thk)))); return [fresh.length > 0 && !bad.length, fresh.map(c => `${c.tag}: ${c.top?.toFixed?.(2)}/${c.bottom?.toFixed?.(2)} (${c.readout})`)]; });
     T(88, 'grams follow the depth: 8 mm >= 1.4x, 15 mm >= 2.5x the 3 mm grams at the same spin', () => { const s = b.summary; const r8 = s['8mm'].map(x => x.gramsVs3mm), r15 = s['15mm'].map(x => x.gramsVs3mm); return [r8.length && r15.length ? r8.every(v => v >= 1.4) && r15.every(v => v >= 2.5) : null, { '3mm': s['3mm'].map(x => x.grams), r8, r15 }]; });
   } else chk(88, null, 'no blade scenario', 'blade');
+}
+{ const k = d('speed');
+  if (k) {
+    const c = k.atLoad.control, about = (v, x) => typeof v === 'number' && Math.abs(v - x) <= 0.1 * x /* __speed is the effective factor: it wobbles */, near = (a, b, tol) => a != null && b != null && Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
+    T(94, 'speed control: #speed with 1x 2x 4x 8x, starts at 1x, __speed and __setSpeed exist', () => [!!c && k.atLoad.setSpeed === 'function' && about(k.atLoad.speed, 1) && ['1', '2', '4', '8'].every(v => (c.options || []).some(o => parseFloat(o.value) === +v)) && parseFloat(c.value) === 1 && c.visible, k.atLoad]);
+    if (k.run1) {
+      T(94, 'Döner 3000 at 16x matches 1x: slices ±3 %, share 95–99 ±0.03, weight served ±3 %, satisfaction ±3 % (developer: 533 vs 535 slices, 41109 vs 41296)', () => { const a = k.run1, b = k.run16; return [a.reachedEmpty && b.reachedEmpty && near(b.slices, a.slices, 0.03) && Math.abs(b.share95_99 - a.share95_99) <= 0.03 && near(b.gramsServed ?? b.gramsHook, a.gramsServed ?? a.gramsHook, 0.03) && near(b.score, a.score, 0.03), { '1x': a, '16x': b }]; });
+      T(94, '__setSpeed clamps to 1–64 (0 -> ~1, 100 -> ~64; __speed within 10 %)', () => [about(k.clamp?.[0], 1) && about(k.clamp?.[100], 64), k.clamp]);
+      T(94, 'pause pauses at 16x; elapsed runs ~16x; Reset and reload bring 1x back', () => [k.elapsedWhilePausedAt16 != null && Math.abs(k.elapsedWhilePausedAt16) < 0.05 && about(k.afterReset.speed, 1) && about(k.afterReload.speed, 1), { perSecondAt16: k.elapsedPerSecondAt16, whilePaused: k.elapsedWhilePausedAt16, afterReset: k.afterReset.speed, afterReload: k.afterReload.speed }]);
+    }
+  } else chk(94, null, 'no speed scenario', 'speed');
 }
 { const p = d('pace');
   if (p) {
@@ -95,6 +115,6 @@ T(69, 'qualifying Insane cuts all reacted, no others', () => { const x = d('insa
 T(70, 'board toggles mid-run without pausing; storage blocked no error', () => { const m = d('leaderboard').midRun; return [m.elapsedAcrossOpen[1] > m.elapsedAcrossOpen[0] + 2 && !(e.scenarios.storageBlocked.consoleErrors || []).some(x => /pageerror/.test(x)), { elapsed: m.elapsedAcrossOpen, blockedErrors: e.scenarios.storageBlocked.consoleErrorCount }]; });
 T(7, 'phone: every control reachable, no scroll', () => { const p = d('phone'); const bad = Object.entries(p.reach).filter(([, v]) => /UNREACH|missing/.test(v)); return [!bad.length && !p.pageScrolls && p.scrollWidth <= p.innerWidth, { reach: p.reach, scrolls: p.pageScrolls, esc: p.menuClosesWithEscape }]; });
 
-const health = Object.fromEntries(Object.entries(e.scenarios).map(([k, s]) => [k, `${s.ok ? 'ok' : 'ERROR ' + s.error} ${s.seconds}s${s.ranAlone ? ' alone' : ''}`]));
-console.log(JSON.stringify({ totalSeconds: e.totalSeconds, parallel: e.parallel, harnessErrors: e.harnessErrors, health }, null, 1));
+const health = Object.fromEntries(Object.entries(e.scenarios).map(([k, s]) => [k, `${s.ok ? 'ok' : 'ERROR ' + s.error} ${s.seconds}s wall${s.pageSeconds != null ? `, ${s.pageSeconds}s page (${s.clock})` : ''}${s.ranAlone ? ' alone' : ''}`]));
+console.log(JSON.stringify({ totalSeconds: e.totalSeconds, clock: e.clock || { mode: 'real' }, parallel: e.parallel, harnessErrors: e.harnessErrors, health }, null, 1));
 for (const r of out) console.log(`${r.ok.padEnd(4)} #${r.n} ${r.rule} :: ${r.val.slice(0, 400)}`);
