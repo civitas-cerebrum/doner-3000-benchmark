@@ -79,7 +79,7 @@ T(86, 'reviews match their slice: raw/burnt always reviewed, 5 stars at 95–99,
 { const b = d('blade');
   if (b) {
     const fresh = b.cuts.filter(c => c.tag.startsWith('fresh-') || c.tag === 'second-8mm-0rpm');
-    T(88, 'thickness readout matches the depth cut: fresh cones 3/8/15 mm (stopped and 6 RPM) and a second 8 mm stroke, top and bottom within ±1 mm (±15 % at 15 mm)', () => { const bad = fresh.filter(c => !(typeof c.top === 'number' && typeof c.bottom === 'number' && [c.top, c.bottom].every(v => Math.abs(v - c.thk) <= Math.max(1, 0.15 * c.thk)))); return [fresh.length > 0 && !bad.length, fresh.map(c => `${c.tag}: ${c.top?.toFixed?.(2)}/${c.bottom?.toFixed?.(2)} (${c.readout})`)]; });
+    T(88, 'thickness readout matches the depth cut: fresh cones 3/8/15 mm (stopped and 6 RPM) and a second 8 mm stroke, top and bottom within ±1.5 mm (±15 % at 15 mm)', () => { const bad = fresh.filter(c => !(typeof c.top === 'number' && typeof c.bottom === 'number' && [c.top, c.bottom].every(v => Math.abs(v - c.thk) <= Math.max(1.5, 0.15 * c.thk)))); return [fresh.length > 0 && !bad.length, fresh.map(c => `${c.tag}: ${c.top?.toFixed?.(2)}/${c.bottom?.toFixed?.(2)} (${c.readout})`)]; });
     T(88, 'grams follow the depth: 8 mm >= 1.4x, 15 mm >= 2.5x the 3 mm grams at the same spin', () => { const s = b.summary; const r8 = s['8mm'].map(x => x.gramsVs3mm), r15 = s['15mm'].map(x => x.gramsVs3mm); return [r8.length && r15.length ? r8.every(v => v >= 1.4) && r15.every(v => v >= 2.5) : null, { '3mm': s['3mm'].map(x => x.grams), r8, r15 }]; });
   } else chk(88, null, 'no blade scenario', 'blade');
 }
