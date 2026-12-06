@@ -28,7 +28,7 @@ Doneness is shown as a percentage: 0% raw, 95–99% perfectly crispy, above 110%
 | 11 | Searing speed depends on each surface point's distance from the burner: closer cooks faster. Height adds only a subtle bonus of about 10%, so a part carved clearly narrower than the rest cooks slower than it. | Measured |
 | 12 | Meat exposed by a cut is rawer, and rawer the deeper the cut. | Measured |
 | 13 | The cone shrinks as it is carved; the bottom wearing away first is accepted. | Judged |
-| 14 | Shavings fall and pile up under the knife. The pile's volume grows with the weight of meat served through the whole run; it is never capped or cleared while meat is still coming off, and it never hangs in the air. | Judged |
+| 14 | Shavings fall and pile up under the knife. The pile is the fallen shavings themselves: it grows as they land into a mound resting on the grate, and nothing in it hangs in the air or appears from nowhere. | Judged |
 | 15 | No plate, tomato or garnish. | Judged |
 | 50 | Cut edges and ridges brown visibly faster than flat faces. | Measured |
 | 51 | The top face cooks slowly, by its own rule, and looks like a cross-section; no speckle or seam. | Judged |
